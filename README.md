@@ -1644,6 +1644,148 @@ informa. `device/energia/info_carga.sh` (instalado por `scripts/92-info-carga.sh
 - ⚠️ `charge_counter` parece salir del porcentaje (≈ % × 4600 mAh), no de contar carga: no sirve de medida
   independiente del consumo.
 
+### PD intermitente: `failed to reset PPM` (2026-11-25, móvil de 12 GB)
+
+> **RESUELTO en r145 (2026-11-27)**: la causa era el **FSA4480**. Ver «Causa real y arreglo» al final de esta
+> sección; lo de abajo queda como historial de lo que se fue descartando.
+
+En el Nothing Phone (1) de 12 GB (serial `P31292004236`) la carga rápida **falla en la mayoría de los arranques**:
+se queda en **4,85 V con tope de 1,5 A (≈ 7,3 W)** y no existe `/sys/class/typec`, con
+`ucsi_glink … failed to reset PPM! / error -ETIMEDOUT: PPM init failed` a los ~21 s de que el ADSP esté arriba.
+Cuando acierta: **9,1 V, tope 3 A, 1,8 A de entrada y ~2,9 A a la batería (13-27 W** según la curva de carga).
+
+- **Antes de Linux sí negocia**: con el cargador puesto, hasta que el kernel recarga el ADSP, la entrada sube a
+  15 W. El contrato PD se pierde cuando Linux arranca el ADSP (`Booting fw image …/adsp.mbn`).
+- **Es intermitente y no depende de nada de lo comprobado**: 2 arranques buenos de ~15. Descartados con medidas:
+  cable (dos), conector, cargador puesto o no al arrancar, desenchufar/enchufar (máximo 5,11 V), reinicio duro del
+  AP (`sysrq-b`), kernel (**falla igual en 7.2.2-r135 y en 7.2.9**), device-tree (`/sys/firmware/fdt` en ejecución
+  idéntico al `.dtb` del r135 en los 8 nodos de carga), `ucsi.c`/`ucsi_glink.c`/`pmic_glink.c`/`qcom_pd_mapper.c`
+  (idénticos o cosméticos), firmware del ADSP (`adsp.mbn` con el mismo md5 que en el paquete v3, v4 y el móvil
+  viejo) y `dsp_a` (idéntico byte a byte a `dsp.img` de fábrica); `pd-mapper` no existe en ninguno de los dos.
+  El firmware de arranque **sí difiere**: este móvil trae build de junio (`SBL1 BUILD Jun 13 2026`) y las imágenes
+  de fábrica son de abril (`Apr 16 2026`) — es lo único que queda sin probar.
+- ✅ **Remedio (r140, sin reiniciar el móvil)**: `device/energia/arreglar-carga.sh` → `~/bin/arreglar-carga`.
+  Comprueba `port0` y, si falta, escribe en `<remoteproc adsp>/force_recovery` (parche `0063`), que dispara
+  `rproc_report_crash()`: **sólo se reinicia el coprocesador**, el móvil no. Comprobado: `uptime` sigue subiendo
+  (53 s → 178 s) y `port0` vuelve en menos de un minuto, con `ucsi_init` a la segunda. Luego relanza
+  `cancelacion-eco` (el ADSP nuevo pierde las topologías de audio: hay que registrarlas otra vez). Si no hubiera
+  `force_recovery` o no bastara, recurre al método antiguo: parar el ADSP (`remoteproc1/state`), que reinicia el
+  móvil (4 de 4 arranques buenos). `--ver` sólo informa; con `port0` presente **no hace nada**.
+- El parche `0062` hace que `ucsi_init_work()` reintente también con `-ETIMEDOUT` (antes sólo `-EPROBE_DEFER` y se
+  rendía a la primera). Mejora la robustez, pero **no cura**: los reintentos cada ~10 s tampoco obtienen respuesta.
+  El parche `0063` (r140) añade `force_recovery` a `qcom_q6v5_pas`.
+- ⚠️ Parar el ADSP puede **colgar el apagado** (procesos en estado `D` esperando al remoteproc): en ese caso,
+  mantener el botón de encendido. Un `systemctl reboot -ff` se quedó atascado así una vez.
+- ⚠️ Tras recuperar el ADSP, **el eco vuelve a fallar mientras no se re-registren las topologías**: el ADSP nuevo
+  no las tiene. `systemctl restart cancelacion-eco` lo arregla (`register custom topologies` + `load topology
+  0x10000003: 25`). El script `arreglar-carga` ya lo hace solo.
+- ⚠️ **Con el cable puesto la recuperación en caliente no suele funcionar** (2026-11-27): el servicio de carga del
+  ADSP deja una petición colgada, el *worker* del driver se queda en estado `D` con el cerrojo del dispositivo y la
+  escritura en `force_recovery` **no llega a ejecutarse** (se comprobó: 0 mensajes de «recuperacion forzada»). El
+  script lo detecta (escritura con límite de 10 s) y pasa al respaldo con reinicio, que sí suele dejar un arranque
+  bueno — pero **no siempre a la primera**: de 8 arranques tras parar el ADSP, 5 salieron con PD.
+- ⚠️ No usar el estado `D` como señal de atasco: `msleep()` es ininterrumpible, así que el bucle normal de
+  `ucsi_reset_ppm` también aparece como `D`. La señal fiable es que la escritura en `force_recovery` no vuelva.
+
+**Descartes posteriores (2026-11-25, mismo día)**
+
+- ❌ **`adsp.mbn` de las versiones viejas del paquete**: `firmware-nothing-spacewar` v1/v2 traen otro ADSP
+  (`68feab75…`, 18,9 MB, mismo tamaño) y v3/v4 traen el actual (`a5dcfcf6…`). Probado el viejo durante **2
+  arranques**: falla igual (`-ETIMEDOUT`, sin `port0`), y el audio registra sus topologías con ambos. Ojo al dato:
+  el móvil viejo tenía en noviembre **el mismo** `firmware-nothing-spacewar 4-r0` (leído de su
+  `/usr/lib/apk/db/installed` en el backup), así que no es la versión del ADSP.
+- ❌ **Re-sondear el UCSI en caliente**: `unbind`/`bind` de `ucsi_glink.pmic_glink_ucsi` en un arranque malo vuelve
+  a ejecutar `ucsi_init` y el PPM sigue sin contestar. Sólo sirve reiniciar el ADSP.
+- ✅ **Marcha atrás del ADSP**: respaldos de los dos `adsp.mbn` en `~/respaldos-adsp/` del móvil (y en
+  `respaldos-adsp/` del disco de casa, con `MD5SUMS`). `device/energia/restaurar-adsp.sh` elige cuál se carga
+  escribiendo en `/usr/lib/firmware/updates/…`, que el kernel mira **antes** que `/usr/lib/firmware/…` y que ningún
+  `apk upgrade` pisa; `restaurar-adsp.sh paquete` borra esa copia y vuelve a la del paquete.
+- ✅ **Verificado que el kernel usa esa copia**: con un `adsp.mbn` de un byte más en `updates/`, dmesg anuncia
+  `Booting fw image … size 18913105` (frente a 18913104) y el ADSP arranca igual. Es decir, las pruebas de arriba
+  cargaron de verdad el firmware puesto a mano, no el del paquete.
+
+**Firmware de arranque: volcado y comparación (2026-11-25)**
+
+Se volcaron las particiones de la cadena de arranque de este móvil (build de junio) antes de plantear ningún flasheo:
+`xbl`, `xbl_config`, `abl`, `aop`, `tz`, `hyp`, `devcfg`, `keymaster`, `qupfw`, `shrm`, `imagefv`, `multiimgoem`,
+`featenabler`, `uefisecapp`, `cpucp` **de las dos ranuras** → 30 imágenes, 47 MB, con `SUMAS.txt` (md5) y
+`md5sum -c` OK. Copias en el móvil (`~/respaldos-firmware-junio/`), en casa
+(`respaldos-firmware-junio/`) y en `ia` (`~/respaldos-firmware-junio/`), que es la máquina que flashea. Ambas
+ranuras son **idénticas**, así que junio está en las dos.
+
+- **No merece la pena flashear abril**: comparando las cadenas de las 15 particiones (junio del móvil frente a las
+  imágenes de fábrica de abril) filtrando carga/PD/USB/PMIC/rollback, **no hay ninguna diferencia funcional** (la
+  única distinta era basura binaria), y AOP y XBL tampoco cambian nada relevante. Es decir, el firmware de arranque
+  **no es** la causa de que el PD falle en este móvil, y flashearlo añadiría riesgo de anti-rollback sin beneficio.
+- Con esto, lo que queda es **diferencia de unidad** (hardware/PMIC de este terminal): mismo software, mismo
+  firmware, mismo ADSP, mismo cable y cargador — en uno el PD entra siempre y en éste, casi nunca.
+
+### Causa real y arreglo: el FSA4480 (2026-11-27, r145)
+
+**La causa no era ni el ADSP ni el PD: era el switch/mux Type-C.** Cadena completa, leída en el código del kernel:
+
+1. `fsa4480 1-0042: error -ENODEV: FSA4480 not found` a 1,1 s: el chip no contesta a la **primera** lectura del ID
+   por I²C y el driver se rendía ahí mismo (`if (ret) return -ENODEV;`, definitivo, sin reintento).
+2. Sin driver no se registra el **switch/mux** Type-C.
+3. `typec_register_port()` → `typec_switch_get()`/`typec_mux_get()` devuelven `-EPROBE_DEFER` mientras el mux no
+   exista (`drivers/usb/typec/mux.c`: `return dev ? … : ERR_PTR(-EPROBE_DEFER)`).
+4. `ucsi_init()` devuelve ese `-EPROBE_DEFER`, y `ucsi_init_work()` se rendía a los 10 s
+   (`UCSI_ROLE_SWITCH_WAIT_COUNT`).
+5. Sin puerto registrado no hay `/sys/class/typec/port0` → el cargador se queda en **5 V / 1,5 A**.
+
+**Correlación medida**: de **13 arranques**, los **2 únicos** sin el error `FSA4480 not found` son exactamente los
+**2 que acabaron con PD a 9 V**. El resto, a 7 W.
+
+Parches (r145):
+
+- **`0066`** (`fsa4480.c`): reintenta la lectura del ID (20 × 50 ms) y, si aun así no responde, devuelve
+  `-EPROBE_DEFER` en vez de `-ENODEV`, para que el mecanismo de *deferred probe* lo vuelva a intentar cuando el chip
+  esté listo.
+- **`0067`** (`ucsi.h`/`ucsi.c`): `UCSI_MUX_WAIT_COUNT` = `60 * UCSI_ROLE_SWITCH_RETRY_PER_HZ` (60 s) para la espera
+  al mux, con constante propia (`UCSI_ROLE_SWITCH_WAIT_COUNT` se deja intacta: su semántica es el cambio de rol).
+- **`0065`** (`ucsi.c`): acepta `UCSI_CCI_ACK_COMPLETE` como reset del PPM válido. El PPM del ADSP contesta
+  `0x20000000` y nunca pone `RESET_COMPLETE`; el bucle reenviaba el reset **407 veces en 5 s** (medido con el
+  diagnóstico de `0064`), dejando el *worker* con una petición colgada y agarrando el cerrojo del dispositivo (por eso
+  el `unbind`/`force_recovery` no respondían). Ahora sólo reintenta si el PPM dice `BUSY` y falla con `ERROR`.
+- **`0064`** (`ucsi.c`): deja en el log el `CCI` cuando el reset no completa (fue lo que permitió ver el
+  `ACK_COMPLETE`); se mantiene porque es útil y sólo escribe al fallar.
+
+Resultado en tres arranques seguidos: `typec=[port0]`, `fsa4480` enlazado (`consumer:typec:port0`), sin errores de
+chip y sin mensajes de PPM. `arreglar-carga` queda como red de seguridad, ya no debería hacer falta.
+
+## Waydroid: Android arrancaba en «modo cargador» (2026-11-28)
+
+**Síntoma**: `waydroid show-full-ui` no muestra nada y `waydroid shell getprop sys.boot_completed` devuelve
+vacío. El contenedor dice `RUNNING` pero no hay interfaz. No tiene nada que ver con la carga ni con el kernel.
+
+**Causa raíz**: Android, dentro del contenedor, lee el `/proc/cmdline` **del host**. Si el móvil se enciende con
+el cargador puesto, el bootloader añade `androidboot.mode=charger`, y `init` de Android ejecuta la acción
+`charger` en vez de `late-init`: se queda en la animación de batería y nunca lanza `vold`, `zygote` ni
+`surfaceflinger`. **No es intermitente**: falla en todo ese arranque y se arregla reiniciando **sin cable**.
+
+Evidencia (journal, `init` de Android):
+
+| arranque | secuencia |
+|---|---|
+| bueno | `ACT late-init` → `early-fs` → `SVC vold` → `fs`/`post-fs`/`late-fs` → `keystore2` → … → `zygote` |
+| malo | `ACT charger` (y ahí se acaba) |
+
+**Arreglo** (`scripts/89-waydroid-modo-cargador.sh`, aplicado 2026-11-28): dar al contenedor un `/proc/cmdline`
+saneado, sin `androidboot.mode`. Tres piezas:
+
+1. `/usr/local/bin/waydroid-cmdline` escribe `/var/lib/waydroid/cmdline` a partir del cmdline del host, quitando
+   `androidboot.mode=*` y añadiendo una marca `wd_cmdline=1` (para poder comprobar que el montaje está activo).
+2. Drop-in `waydroid-container.service.d/cmdline.conf` con `ExecStartPre=` que lo regenera en cada arranque del
+   contenedor (así sigue bien aunque el móvil arranque enchufado).
+3. El generador de Waydroid (`/usr/lib/waydroid/tools/helpers/lxc.py`, con copia `.orig`) añade
+   `make_entry("/var/lib/waydroid/cmdline", "proc/cmdline")` a la config de la sesión.
+
+Comprobación: dentro del contenedor `cat /proc/cmdline` muestra `wd_cmdline=1` y ningún `androidboot.mode`;
+`getprop sys.boot_completed` = `1`; `getprop ro.boot.mode` vacío. Revertir: `scripts/89-waydroid-modo-cargador.sh --quitar`.
+
+⚠️ Si se actualiza el paquete `waydroid`, `lxc.py` volverá a su versión de serie: basta volver a lanzar el script.
+⚠️ Un montaje con `lxc.mount.entry` en `config_base` **no** sirve: LXC monta `/proc` después y lo tapa.
+
 ## Wi-Fi (2026-09-14)
 
 WCN6750 con `ath11k` (firmware WLAN.MSL.1.0.1 en el WPSS). Funciona bien: 5 GHz canal 36 a 80 MHz, −45 dBm,
@@ -2341,6 +2483,15 @@ encontró, parche a parche:
   `boot_a` → `boot_b` copiado y verificado (sha256 idéntico), más `scripts/47-entrada-kernel-anterior.sh`, que
   deja el kernel actual como entrada `pmos-anterior` en el gestor EFI.
 
+## ⏳ AVISO DE GIRO FLOTANTE (diseñado, sin implementar) — 2026-11-22
+
+Petición: con el giro automático parado, al girar el móvil que salga un **botón flotante** como en Android
+para poner la pantalla en horizontal o vertical. Diseño cerrado y **verificado** (el acelerómetro funciona:
+`AccelerometerOrientation` por el bus **del sistema**); queda implementarlo.
+
+Será un **complemento aparte** (`phosh-plugin-rotar` + `gtk4-layer-shell`), sin parchear phosh. Plan completo,
+APIs comprobadas, decisiones y riesgos: **`docs/GIRO-FLOTANTE.md`**.
+
 ## ★★★ AUTOENFOQUE EN LIBRACAMERA 0.8 (2026-11-22)
 
 Funciona: `Autofocus settled at 2558 (fom 9.63) after 12 measurements`, con la lente movida de
@@ -2494,3 +2645,106 @@ FALLO(S)»). Ahora un SCO que no sube **no cuenta** como intento y, tras ver el 
 
 ⚠️ Lección para los parches del DTS: anclar siempre en texto único (un `link-name`, el nombre de un nodo), nunca
 en `platform {`, que aparece en cada enlace.
+
+## ★★★ El `fstab` copiado se lleva las UUID y el móvil nuevo no encuentra su raíz (2026-11-23)
+
+Al reiniciar el móvil nuevo, el initramfs de pmOS se paró con:
+
+```
+[pmOS-rd] ERROR: failed to mount subpartitions!
+```
+
+Los datos estaban bien: `fdisk -l /dev/sda10` mostraba la GPT intacta (480 M + 225 G) y un `losetup --show -Pf
+--direct-io=on /dev/sda10` hecho a mano en la consola de depuración dejaba `loop1p1`/`loop1p2` al instante. Los
+`device-mapper: create ioctl on system_a failed: Resource busy` **son normales** en este aparato (epo2 los saca todos
+y arranca), así que no eran el fallo.
+
+La causa estaba en la línea de arranque: pedía `pmos_boot_uuid=3249ab54-…` y `pmos_root_uuid=2f7722b6-…`, que **son
+las UUID de epo2**. Las de este móvil son `e118ecfa-…` (`/boot`) y `302f3991-…` (raíz). De dónde salieron las ajenas:
+la copia de `/etc` del `98-datos-desde-epo.sh` se trajo el `/etc/fstab` de epo2 y el `boot-deploy` que disparó el
+`apk add` de esa noche lo leyó, horneándolo en `/boot/loader/entries/pmos.conf` **y en la propia partición `boot_a`**.
+
+Dos cosas que no salen a la primera:
+
+- **corregir el `pmos.conf` del `/boot` no basta**: la línea que ve el kernel viene del `boot.img` que está en
+  `boot_a` (se comprueba rebooteando y mirando `/proc/cmdline` desde la consola de depuración: seguía con las viejas).
+- el gadget del initramfs **cambia de funciones según el intento**: la primera vez sacó NCM + serie (`/dev/ttyACM0`,
+  consola de depuración) + disco de logs de 32 MB con `_info`, `blkid.txt`, `cmdline.txt`, `dmesg.txt` y
+  `pmOS_init.log`; la segunda sólo NCM + almacenamiento, y a la tercera el teléfono se fue a `18d1:d00d` con
+  interfaz `fastboot`. El `18d1:d001` que `lsusb` rotula «(fastboot)» es en realidad el gadget NCM, y `fastboot
+  devices` no veía el dispositivo real hasta llamarlo con `sudo` en `ia`.
+
+Arreglo, en orden: `fstab` con las UUID de este móvil, `pmos.conf` igual, y `sudo fastboot flash boot /tmp/boot.img`
+con el `boot.img` de la imagen compilada (28 774 400 bytes, que lleva `302f3991`/`e118ecfa` porque se generó con
+ella). `slot-unbootable:b` quedó en `yes`, que es lo que interesa: no deja caer a la ranura B.
+
+En el repo: `98-datos-desde-epo.sh` ya excluye `/etc/fstab` junto con `hostname`, `machine-id` y las claves de host.
+La comprobación que lo pilla en 20 segundos:
+
+```sh
+# UUID reales vs las que pide el arranque
+ssh MOVIL 'blkid /dev/loop*p*' ; ssh MOVIL 'tr " " "\n" < /proc/cmdline | grep pmos_' ; ssh MOVIL 'cat /etc/fstab'
+```
+
+## ★★★ MIGRACIÓN TERMINADA: epo2 es el móvil nuevo (2026-11-24)
+
+El Nothing Phone (1) nuevo pasó a ser `epo2` el 24 de noviembre con `scripts/99-corte-a-epo2-nuevo.sh` y el viejo
+fue a Android de fábrica con `scripts/15-restaurar-android.sh`. Estado de la casa:
+
+| | |
+|---|---|
+| `epo2` / `epo2lan` | móvil nuevo · **192.168.1.132 fija** (antes DHCP y le cambiaban la IP: fue .242, .215, .228) · 12 GB · kernel 7.2.9‑r136 |
+| `epo2viejo` / `epo2antiguolan` / `epo2old` | móvil viejo · 192.168.1.133 · ya con Nothing OS, fuera de postmarketOS |
+| Waydroid | 211 apps, `/data` de 18 GB en `~/.local/share/waydroid/data`, imágenes en `/etc/waydroid-extra/images` |
+
+Lo que costó, por orden de aparición (cada uno tiene su sección arriba): el `fstab` copiado se llevó las UUID de epo2
+y el móvil no arrancaba; el `96` buscaba las imágenes de Android donde estaba en surya; y el `99` prometía `FIJA=…`
+en su propio mensaje de error sin estar implementado, además de escribir la dirección con `/24` en `/etc/hosts`.
+
+**Cortar sin apagar el viejo**: se puede, y es más cómodo — se le deja vivo en otra IP (`nmcli connection modify Edu
+ipv4.method manual ipv4.addresses 192.168.1.133/24 …`) y se le cambia el nombre (`hostnamectl set-hostname epo2viejo`)
+para que no compita por `epo2` por mDNS con las mismas claves de host. Entonces la dirección no se puede heredar y se
+pasa a mano: `CORTAR=si FIJA=192.168.1.132/24 PUERTA=192.168.1.1 DNS_APUNTADA="192.168.1.145 192.168.1.208"`.
+
+**Copia con BackupPC** (`/etc/backuppc/epo2.pl`): en este móvil sólo hay dos sistemas de ficheros, `/` (ext4, la GPT
+del userdata montada en bucle: dentro van `/home`, `/etc`, `/var` y `/usr`) y `/boot` (ext2). Con esas dos acciones y
+los defaults del sitio está todo, porque ya traen `--one-file-system` — que es lo que deja fuera sin nombrarlas el
+WebDAV (`/mnt/webdav_eg_pwd`), los bucles de Waydroid (`/var/lib/waydroid/rootfs`) y `/run`/`/tmp`. Se excluyen
+`/var/lib/flatpak`, `/var/cache`, `~/.cache`, `~/.local/share/containers` y `*/dalvik-cache`. **No añadir
+`--acls/--xattrs/--sparse` al `RsyncArgsExtra`**: el `rsync_bpc` 3.1.3.0 de Ubuntu los rechaza y BackupPC corta con
+`syntax or usage error` antes de conectar (el `--help` del binario dice conocerlos; no los acepta por ahí). Consecuencia:
+en una restauración no vuelven ACLs ni xattrs. Lo que BackupPC no puede copiar es `persist`, `modemst1/2`, `fsg` y
+`fsc` (calibración y EFS, en crudo): para eso está `scripts/05-copia-particiones-eut2.sh`.
+
+Pendiente que quedaba en el móvil nuevo — **arreglado el mismo 24**, ver `CANCELACIÓN DE ECO DEVUELTA` más abajo:
+`cancelacion-eco.service` fallaba desde el 22 porque el kernel 7.2.9 ya no expone
+`/sys/module/q6core/parameters/custom_topologies`, y las llamadas salían en paso directo, sin cancelar el eco.
+
+## ★★★ CANCELACIÓN DE ECO DEVUELTA A 7.2.9 (2026-11-24) — parche 0061, kernel r138
+
+Desde el rebase del 22 (`r136`) las llamadas iban sin cancelación de eco. La causa no era el guion: al subir a 7.2.9
+el trozo de `q6core.c` **se sacó del parche 0009** dando por bueno lo de upstream, y upstream sólo registra topologías
+desde `q6core_probe()` con la propiedad del árbol `qcom,acdb-name` — sin ningún parámetro y **sin
+`AVCS_CMD_LOAD_TOPO_MODULES`**, que es la otra mitad de lo que necesita nuestra pila de voz. El `q6voice` de 0008 sí
+sobrevivió (de ahí que `cal_dir`/`cal_set`/`vendor_steps` siguieran existiendo y el fallo pareciera misterioso).
+
+`kernel/0061-ASoC-qdsp6-q6core-restaurar-registro-topologias-propias.patch` devuelve los dos mandos
+(`custom_topologies`, `load_topology`) sobre el `q6core.c` de 7.2.9: **314 líneas añadidas y 0 quitadas**, con el
+`qcom,acdb-name` de upstream intacto y conviviendo. Dos ajustes: el nombre `struct avcs_cmd_register_topologies` ya lo
+usa upstream (sin `apr_hdr`, porque arma el paquete aparte) así que el nuestro, que se manda entero como `apr_pkt`,
+pasa a `avcs_cmd_register_custom_topologies`; y no se re-añaden los defines `AVCS_CMD_REGISTER/DEREGISTER_TOPOLOGIES`
+ni el `#include <linux/firmware.h>`, que 7.2.9 ya trae.
+
+**Lección del port, para no repetirla: asentar con `--fuzz=0`.** El primer intento se asentó con fuzz y el `patch`
+metió un hunkue a ciegas — el `probe` de 7.2.9 ya no termina en `return 0;` — dentro de `q6core_is_adsp_ready()`, con
+dos daños: `q6core_dev` nunca se asignaba (`escritura → ENODEV` al registrar) y el `return false;` de esa función
+quedó fuera del `if`, o sea «ADSP nunca listo» para todo el que la pregunte. Compilaba y arrancaba. Al portar, auditar
+lo mismo que se audita un commit: llaves equilibradas, que ningún `if`/`for`/`while` se quede con el cuerpo en otra
+parte, y comparar la lista de funciones con el árbol viejo (15 del 7.2.2 + 2 nuevas de upstream).
+
+Comprobado en el `r138`: `register custom topologies …` y `load topology 0x10000003` / `0x10010f8b` en `dmesg`,
+`create_v3=Y`, `tx=0x10000003`, `rx=0x10010F8B`, `vendor_steps=15`, `cal_set=speaker`,
+`cal_dir=qcom/sm7325/nothing/spacewar/`, `map_cached=Y`, `cancelacion-eco` `finished` y `0 unidades fallidas`.
+Después de instalar un kernel: `scripts/47-entrada-kernel-anterior.sh` ANTES (deja el que corre elegido a mano en
+`pmos-anterior`) y copia de `boot_a` a disco (`dd if=/dev/disk/by-partlabel/boot_a`), porque el paquete reescribe
+`boot_a` sin preguntar.
