@@ -1,0 +1,85 @@
+From e232f8d6656a8cd513e37d9f14e85c5f853e3baa Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Eduardo=20Garc=C3=ADa-M=C3=A1dico=20Portabella?=
+ <woodyst@gmail.com>
+Date: Wed, 11 Nov 2026 14:51:00 +0100
+Subject: [PATCH 2/3] contacts-box: rebote de 1 s en el buscador de contactos
+
+No se consulta hasta 1 s sin teclear; vaciar la caja limpia el filtro al
+instante. El temporizador se cancela al dispose.
+---
+ src/calls-contacts-box.c | 43 ++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 41 insertions(+), 2 deletions(-)
+
+diff --git a/src/calls-contacts-box.c b/src/calls-contacts-box.c
+index 064bb5f..e009d3e 100644
+--- a/src/calls-contacts-box.c
++++ b/src/calls-contacts-box.c
+@@ -45,10 +45,34 @@ struct _CallsContactsBox {
+   GtkCustomSorter  *contacts_sorter;
+   FolksSimpleQuery *search_query;
+   GtkCustomFilter  *search_filter;
++  guint             search_debounce_id;
+ };
+ 
++/* spacewar: no lanzar la busqueda hasta 1 s sin teclear. */
++#define SEARCH_DEBOUNCE_MS 1000
++
+ G_DEFINE_TYPE (CallsContactsBox, calls_contacts_box, ADW_TYPE_BIN);
+ 
++static void
++search_apply (CallsContactsBox *self,
++              const gchar      *search_text)
++{
++  folks_simple_query_set_query_string (self->search_query, search_text);
++
++  gtk_filter_changed (GTK_FILTER (self->search_filter), GTK_FILTER_CHANGE_DIFFERENT);
++}
++
++
++/* g_timeout_add_once pide GSourceOnceFunc (void, sin retorno): el timer ya es
++ * de un solo disparo por si mismo. */
++static void
++search_apply_timeout (CallsContactsBox *self)
++{
++  self->search_debounce_id = 0;
++  search_apply (self, gtk_editable_get_text (GTK_EDITABLE (self->search_entry)));
++}
++
++
+ static void
+ search_changed_cb (CallsContactsBox *self,
+                    GtkEntry         *entry)
+@@ -57,9 +81,21 @@ search_changed_cb (CallsContactsBox *self,
+ 
+   search_text = gtk_editable_get_text (GTK_EDITABLE (entry));
+ 
+-  folks_simple_query_set_query_string (self->search_query, search_text);
++  /* spacewar: esperar 1 s sin teclear antes de buscar. Vaciar la caja si se
++   * aplica al momento: mostrar toda la lista no es una busqueda. */
++  if (self->search_debounce_id) {
++    g_source_remove (self->search_debounce_id);
++    self->search_debounce_id = 0;
++  }
+ 
+-  gtk_filter_changed (GTK_FILTER (self->search_filter), GTK_FILTER_CHANGE_DIFFERENT);
++  if (!search_text || !*search_text) {
++    search_apply (self, "");
++    return;
++  }
++
++  self->search_debounce_id = g_timeout_add_once (SEARCH_DEBOUNCE_MS,
++                                                 (GSourceOnceFunc) search_apply_timeout,
++                                                 self);
+ }
+ 
+ static gboolean
+@@ -161,6 +197,9 @@ calls_contacts_box_dispose (GObject *object)
+ 
+   GtkWidget *child = self->child;
+ 
++  if (self->search_debounce_id)
++    g_source_remove (self->search_debounce_id);
++
+   g_clear_pointer (&child, gtk_widget_unparent);
+ }
+ 

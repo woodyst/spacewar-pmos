@@ -1,38 +1,31 @@
-From 073d41abbfacea2e2a2ca9260e8da191f04e0447 Mon Sep 17 00:00:00 2001
-From: spacewar <x@x>
-Date: Tue, 10 Nov 2026 15:16:09 +0100
+From 688ba3e1ad921b4610af250aa6cafe1f8c4cba36 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Eduardo=20Garc=C3=ADa-M=C3=A1dico=20Portabella?=
+ <woodyst@gmail.com>
+Date: Wed, 11 Nov 2026 14:59:14 +0100
 Subject: [PATCH 3/3] bloqueados: tabla propia, pestana, rechazo silencioso y
  nota en observaciones
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
-Spec S3 (odd/tasks/llamadas-contactos.md), decisiones del usuario del Log L5:
+Spec S3 (odd/tasks/llamadas-contactos.md), Log L5. Puerto a 51.1 de la
+implementacion hecha sobre 50.0, con la pila de referencia gee 0.20 ya
+aplicada a los iteradores y el quick-block adaptado a CallsBestMatch
+(get_name) del arbol 51.
 
-- CallsBlockedStore: BD GOM propia blocked.db (no toca el esquema de
-  records.db) con numero crudo, E.164, etiqueta, razon, boolean blocked y
-  fecha. Desbloquear conserva la fila. Cache en memoria para que
-  is_blocked sea barato en la ruta de llamada.
-- Llamada entrante bloqueada: silence_ring + rechazo inmediato; se emite
-  ui-call-added igual (el historial vive de ahi: la llamada queda
-  registrada) y calls-notifier salta el aviso de perdida gracias a la
-  marca blocked-silent del CallsUiCallData.
-- Pestana «Bloqueados» en el AdwViewStack con interruptor, borrado y
-  dialogo de anadido (numero + razon). Bloqueo rapido desde el menu
-  contextual de cada fila del historial.
-- Si el numero es de un contacto, sus observaciones (EDS via folks)
-  ganan la linea «Bloqueado en Llamadas (fecha): razon»; al desbloquear
-  se reescribe como «Desbloqueado (fecha): razon». Escrito de mejor
-  esfuerzo: si el backend no admite escritura, aviso y sigue la tabla.
-Comparacion de numeros por E.PhoneNumber (LOCALREGION): normalizado o
-crudo exacto; solo ese numero, no el contacto entero.
+- CallsBlockedStore: BD GOM propia blocked.db; cache en memoria.
+- Entrante bloqueada: silence_ring + rechazo; sigue emitiendo ui-call-added
+  (el historial vive de ahi) y calls-notifier salta la perdida por la marca
+  blocked-silent.
+- Pestana «Bloqueados» y bloqueo rapido desde el menu del historial.
+- Nota en las observaciones del contacto (EDS via folks), reescrita al
+  desbloquear. Mejor esfuerzo si el backend no escribe.
 ---
- src/calls-blocked-box.c     | 664 ++++++++++++++++++++++++++++++
+ src/calls-blocked-box.c     | 676 ++++++++++++++++++++++++++++++
  src/calls-blocked-box.h     |  18 +
  src/calls-blocked-store.c   | 796 ++++++++++++++++++++++++++++++++++++
  src/calls-blocked-store.h   |  45 ++
- src/calls-call-record-row.c |  34 ++
- src/calls-contacts-box.c    |   8 +-
+ src/calls-call-record-row.c |  30 ++
  src/calls-main-window.c     |   8 +
  src/calls-manager.c         |  18 +
  src/calls-notifier.c        |   6 +-
@@ -40,7 +33,7 @@ crudo exacto; solo ese numero, no el contacto entero.
  src/calls-ui-call-data.h    |   6 +
  src/meson.build             |   2 +
  src/ui/call-record-row.ui   |   6 +
- 13 files changed, 1633 insertions(+), 2 deletions(-)
+ 12 files changed, 1634 insertions(+), 1 deletion(-)
  create mode 100644 src/calls-blocked-box.c
  create mode 100644 src/calls-blocked-box.h
  create mode 100644 src/calls-blocked-store.c
@@ -48,10 +41,10 @@ crudo exacto; solo ese numero, no el contacto entero.
 
 diff --git a/src/calls-blocked-box.c b/src/calls-blocked-box.c
 new file mode 100644
-index 0000000..5983694
+index 0000000..7e91c2a
 --- /dev/null
 +++ b/src/calls-blocked-box.c
-@@ -0,0 +1,664 @@
+@@ -0,0 +1,676 @@
 +/* calls-blocked-box.c
 + *
 + * Copyright 2026 spacewar
@@ -111,7 +104,10 @@ index 0000000..5983694
 +  iter = gee_iterable_iterator (GEE_ITERABLE (personas));
 +  while (gee_iterator_next (iter)) {
 +    /* FolksAbstractPersona no tiene autoptr en este folks; FolksPersona si. */
-+    g_autoptr (FolksPersona) persona = gee_iterator_get (iter);
++    /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++     * antes era transfer full y el autoptr la liberaba: doble unref y
++     * uso de memoria libre (basura en pantalla). */
++    FolksPersona *persona = gee_iterator_get (iter);
 +    gboolean read_only = TRUE;
 +    GeeSet *notes;
 +    GeeIterator *notes_iter;
@@ -133,7 +129,10 @@ index 0000000..5983694
 +
 +    notes_iter = gee_iterable_iterator (GEE_ITERABLE (notes));
 +    while (gee_iterator_next (notes_iter)) {
-+      g_autoptr (FolksNoteFieldDetails) note = gee_iterator_get (notes_iter);
++      /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++       * antes era transfer full y el autoptr la liberaba: doble unref y
++       * uso de memoria libre (basura en pantalla). */
++      FolksNoteFieldDetails *note = gee_iterator_get (notes_iter);
 +      g_autofree char *value = NULL;
 +
 +      if (!G_IS_OBJECT (note) ||
@@ -221,7 +220,10 @@ index 0000000..5983694
 +
 +  iter = gee_iterable_iterator (GEE_ITERABLE (individuals));
 +  while (gee_iterator_next (iter)) {
-+    g_autoptr (FolksIndividual) individual = gee_iterator_get (iter);
++    /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++     * antes era transfer full y el autoptr la liberaba: doble unref y
++     * uso de memoria libre (basura en pantalla). */
++    FolksIndividual *individual = gee_iterator_get (iter);
 +    g_autoptr (GeeSet) phones = NULL;
 +    GeeIterator *phone_iter;
 +
@@ -231,7 +233,10 @@ index 0000000..5983694
 +
 +    phone_iter = gee_iterable_iterator (GEE_ITERABLE (phones));
 +    while (gee_iterator_next (phone_iter)) {
-+      g_autoptr (FolksAbstractFieldDetails) detail = gee_iterator_get (phone_iter);
++      /* libgee nuevo: iterator_get PRESTA la referencia (transfer none);
++       * antes era transfer full y el autoptr la liberaba: doble unref y
++       * uso de memoria libre (basura en pantalla). */
++      FolksAbstractFieldDetails *detail = gee_iterator_get (phone_iter);
 +      g_autofree char *raw = NULL;
 +      g_autofree char *norm = NULL;
 +      gboolean match = FALSE;
@@ -1594,7 +1599,7 @@ index 0000000..b5b3cbc
 +
 +G_END_DECLS
 diff --git a/src/calls-call-record-row.c b/src/calls-call-record-row.c
-index dec70d7..825f0f7 100644
+index dec70d7..3b1524a 100644
 --- a/src/calls-call-record-row.c
 +++ b/src/calls-call-record-row.c
 @@ -24,6 +24,7 @@
@@ -1619,12 +1624,12 @@ index dec70d7..825f0f7 100644
    contacts_provider = calls_manager_get_contacts_provider (calls_manager_get_default ());
  
    if (calls_contacts_provider_get_can_add_contacts (contacts_provider) &&
-@@ -613,12 +621,38 @@ new_sms_activated (GSimpleAction *action,
+@@ -613,12 +621,34 @@ new_sms_activated (GSimpleAction *action,
  }
  
  
 +/* spacewar (S3): bloqueo rapido desde la fila del historial (Log L5:
-+ * «pestaña propia + bloqueo rápido»). Etiqueta = nombre del contacto si hay. */
++ * «pestana propia + bloqueo rapido»). Etiqueta = nombre del contacto si hay. */
 +static void
 +block_number_activated (GSimpleAction *action,
 +                        GVariant      *parameter,
@@ -1632,17 +1637,13 @@ index dec70d7..825f0f7 100644
 +{
 +  CallsCallRecordRow *self = CALLS_CALL_RECORD_ROW (data);
 +  g_autofree gchar *target = NULL;
-+  g_autofree gchar *primary = NULL;
 +  const gchar *label = NULL;
 +
 +  g_object_get (G_OBJECT (self->record), "target", &target, NULL);
 +  g_return_if_fail (target);
 +
-+  if (self->contact) {
-+    g_object_get (G_OBJECT (self->contact), "primary-info", &primary, NULL);
-+    if (primary && g_strcmp0 (primary, target) != 0)
-+      label = primary;
-+  }
++  if (self->contact)
++    label = calls_best_match_get_name (self->contact);
 +
 +  calls_blocked_dialog_present (GTK_WIDGET (self), target, label);
 +}
@@ -1658,32 +1659,6 @@ index dec70d7..825f0f7 100644
  };
  
  
-diff --git a/src/calls-contacts-box.c b/src/calls-contacts-box.c
-index 2bcd0d2..09d0a88 100644
---- a/src/calls-contacts-box.c
-+++ b/src/calls-contacts-box.c
-@@ -31,6 +31,11 @@
- 
- #include <adwaita.h>
- #include <folks/folks.h>
-+#include <gee-0.8/gee.h>
-+
-+/* libgee no trae autoptr para GeeList (si para GeeSet/Collection en
-+ * calls-contacts-provider.h); hace falta para el GeeList de «aliases». */
-+G_DEFINE_AUTOPTR_CLEANUP_FUNC (GeeList, g_object_unref)
- 
- struct _CallsContactsBox {
-   AdwBin            parent_instance;
-@@ -176,7 +181,8 @@ contact_blob_new (FolksIndividual *individual)
- 
-     g_object_get (individual, "aliases", &aliases, NULL);
-     if (aliases) {
--      guint n = gee_list_get_size (aliases);
-+      /* libgee nuevo: el tamano vive en GeeCollection, no en GeeList */
-+      guint n = (guint) gee_collection_get_size (GEE_COLLECTION (aliases));
-       guint i;
- 
-       for (i = 0; i < n; i++) {
 diff --git a/src/calls-main-window.c b/src/calls-main-window.c
 index 9fc1d6a..1992c9d 100644
 --- a/src/calls-main-window.c
@@ -1765,7 +1740,7 @@ index 8de3d4e..29b1c71 100644
  
    /* Can use g_list_store_find with newer glib */
 diff --git a/src/calls-ui-call-data.c b/src/calls-ui-call-data.c
-index e7b0e5b..a6926db 100644
+index e7b0e5b..dba1ee4 100644
 --- a/src/calls-ui-call-data.c
 +++ b/src/calls-ui-call-data.c
 @@ -727,6 +727,30 @@ calls_ui_call_data_get_ui_active (CallsUiCallData *self)
@@ -1779,7 +1754,7 @@ index e7b0e5b..a6926db 100644
 +calls_ui_call_data_set_blocked_silent (CallsUiCallData *self,
 +                                       gboolean         blocked)
 +{
-+  g_return_if_fail (CALLS_IS_UI_CALL_DATA (self));
++  g_return_if_fail (CALLS_UI_CALL_DATA (self));
 +
 +  g_object_set_data (G_OBJECT (self),
 +                     "calls-blocked-silent",
@@ -1790,7 +1765,7 @@ index e7b0e5b..a6926db 100644
 +gboolean
 +calls_ui_call_data_get_blocked_silent (CallsUiCallData *self)
 +{
-+  g_return_val_if_fail (CALLS_IS_UI_CALL_DATA (self), FALSE);
++  g_return_val_if_fail (CALLS_UI_CALL_DATA (self), FALSE);
 +
 +  return GPOINTER_TO_INT (g_object_get_data (G_OBJECT (self),
 +                                             "calls-blocked-silent"));

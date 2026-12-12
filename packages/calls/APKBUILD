@@ -1,14 +1,20 @@
 # Contributor: Bart Ribbers <bribbers@disroot.org>
 maintainer="team/gnome <achill@achill.org>"
 pkgname=calls
-pkgver=50.0
-# spacewar (2026-09-21): r100 y no r1 como en surya. Si Alpine recompila su calls-50.0 como r1..r99,
-# un `apk upgrade` pisaría nuestro parche sin avisar; con r100 no. Una versión nueva (50.1) sí lo
-# sustituye: scripts/43-calls.sh --ver lo detecta.
-# 2026-10-15 (odd/tasks/llamadas-contactos.md): r101 suma los parches 0003 (búsqueda por índice),
-# 0004 (estrella de favorito) y 0005 (números bloqueados).
+pkgver=51.1
+# spacewar (2026-11-11): base 51.1 con SOLO tres parches propios:
+#   0001 estrella de favorito compartida con la agenda (gnome-contacts)
+#   0002 rebote de 1 s en el buscador de contactos
+#   0003 numeros bloqueados (tabla propia, pestana, rechazo silencioso, nota EDS)
+#   0004 pestana de contactos en GtkListView virtualizado + filtro incremental
+#      (adios congelados de 12-20 s al buscar; medido en epo2 2026-12-12)
+# Los parches viejos sobre 50.0 (filtrar a plazos, min 3 caracteres, indice
+# precalculado) se retiran: 51.1 ya busca rapido y ese trabajo sobra.
+# pkgrel=100: si Alpine recompila 51.1 como r1..r99, un `apk upgrade` no pisa
+# el nuestro; una version nueva (51.2) si lo sustituiria (scripts/43-calls.sh
+# --ver lo detecta).
 pkgrel=101
-pkgdesc="Phone dialer and call handler"
+pkgdesc="Phone call handler"
 url="https://gitlab.gnome.org/GNOME/calls"
 arch="all"
 license="GPL-3.0-or-later"
@@ -19,8 +25,8 @@ depends="
 	"
 makedepends="
 	abuild-meson
-	mobile-broadband-provider-info
 	callaudiod-dev
+	mobile-broadband-provider-info
 	desktop-file-utils
 	evolution-data-server-dev
 	feedbackd-dev
@@ -34,6 +40,7 @@ makedepends="
 	gtk4.0-dev
 	libadwaita-dev
 	libpeas2-dev
+	libsecret-dev
 	meson
 	modemmanager-dev
 	ninja
@@ -43,11 +50,10 @@ makedepends="
 	"
 subpackages="$pkgname-doc $pkgname-dbg $pkgname-lang $pkgname-systemd"
 source="https://download.gnome.org/sources/calls/${pkgver%%.*}/calls-$pkgver.tar.xz
-	0001-contacts-box-filtrar-a-plazos-para-no-congelar-el-buscador.patch
-	0002-contacts-box-no-filtrar-hasta-tres-caracteres.patch
-	0003-contacts-box-indice-de-busqueda-precalculado.patch
-	0004-contacts-row-estrella-de-favorito-compartida.patch
-	0005-bloqueados-tabla-pestana-rechazo-y-nota-eds.patch
+	0001-contacts-row-estrella-de-favorito-compartida.patch
+	0002-contacts-box-rebote-1s-en-el-buscador.patch
+	0003-bloqueados-tabla-pestana-rechazo-y-nota-eds.patch
+	0004-contacts-listview-virtualizado.patch
 	"
 options="!check" # Requires running Wayland compositor
 
@@ -64,14 +70,14 @@ check() {
 }
 
 package() {
+	# --no-rebuild: crossdirect no permite ejecutar el compilador en package().
 	DESTDIR="$pkgdir" meson install --no-rebuild -C output
 }
 
 sha512sums="
-6360da21cfc33b4f101e3c8c2e137bbba706ed5c490cf38aa1a0e65363e85183593b5f54db5b8dabc10213326c1842ac2add376a3bec656ebdc3909f2d165e89  calls-50.0.tar.xz
-9ba1fc6f3021e145063c61fa459e8bb5c71babbe9e9b4d6fa4b256908e30a620c33c3937c9e542de7b420989d1f1af9c249579fedaf44dae45405d8a3be81711  0001-contacts-box-filtrar-a-plazos-para-no-congelar-el-buscador.patch
-0556b03de247d00f6a01738b292666d22bcf5c6f88fd3d79fcb164f3673174c406e473df472b8578295bed38c70b540cf14f92697eb10d0c31d0e54d367bb766  0002-contacts-box-no-filtrar-hasta-tres-caracteres.patch
-46070583057efdb8bc1cfc097bc1d1aaa2ee2ef729ceca0f790e202441869bc961f360ec97d32dd293c4574cc6bc20d32a86527acaacbef4486f60cb8c515cde  0003-contacts-box-indice-de-busqueda-precalculado.patch
-bc38fdf618eac5318654d7cab688640733c7c647bc653999e10a9d9acb1ab0b9b1b08ff6587d3d96a640812d547795184a9600595e446735f38411a457b3dcbb  0004-contacts-row-estrella-de-favorito-compartida.patch
-e6794e50c48acaac05f51a1a8e8c28843b3dac93937a950da8b8739d799ac1fead87e143b3ee806db98e59b26f8c1e9015522fa6558323bd1e34ae052fe35650  0005-bloqueados-tabla-pestana-rechazo-y-nota-eds.patch
+a3a4c3bc23a073f519142dae7e5dceb73a04340aab34fe3a6a78c25a1e07247d25008e370f380bc765ef8c67b4a21f5e4906b80b92c04006a55da84ae5c42445  calls-51.1.tar.xz
+e44e1aafbce344ff115ae99cc5fb96e893e8edc4277f2ba518bb829d511af03b3ba7a0238bc872f4d5d437f9753955c91053dae17cb98d227235de8ef81f1fc8  0001-contacts-row-estrella-de-favorito-compartida.patch
+61c74c6936055c16feb11c949c84227a049b5f05dda5c957de75998a746f575d7bd89b0afe589d837abbb73a6a39ccd463741a2dd2630cda3126179786320e1b  0002-contacts-box-rebote-1s-en-el-buscador.patch
+79e67de5eefdeb3e6b9dc57134c15bc6fc7735f0166b303393a81890548767406e97acb597af4947d470eed9b5eca508f63dd646a367b48ab5f9a32bdcbb51b8  0003-bloqueados-tabla-pestana-rechazo-y-nota-eds.patch
+bd70764dbf2bc059761ee56e57d08db20259a011954c7f84414cf5c66588b31088c10d140b631b09c07e57bf172a93f112ad73dfea77c6c877086f23c2126e96  0004-contacts-listview-virtualizado.patch
 "
