@@ -1,6 +1,6 @@
 --- a/internal/bridge/bridge.go
 +++ b/internal/bridge/bridge.go
-@@ -354,7 +354,16 @@
+@@ -354,7 +354,18 @@
  // setupUIHandlers wires all UI callbacks to the ChatController and InputManager.
  func (br *Bridge) setupUIHandlers() {
  	br.Chat.WireInfoViewCallbacks()
@@ -11,8 +11,10 @@
 +		if sel != nil {
 +			sel(jid)
 +		}
-+		if br.App.SplitView != nil && !br.App.SplitView.Collapsed() {
-+			br.App.SplitView.SetCollapsed(true)
++		// Plegar SIEMPRE al elegir chat (también al volver de un chat a otro):
++		// SetShowSidebar(false) oculta la lista desplegada en modo overlay.
++		if br.App.SplitView != nil {
++			br.App.SplitView.SetShowSidebar(false)
 +		}
 +	}
  	br.App.Sidebar.OnSearch = br.Chat.HandleSearch
