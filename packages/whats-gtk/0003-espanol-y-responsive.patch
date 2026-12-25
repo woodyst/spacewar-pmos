@@ -284,7 +284,22 @@
  		ZoomLevel:       1.0,
  		ZoomCSSProvider: gtk.NewCSSProvider(),
  		DetachedChats:   make(map[string]*chat.ChatView),
-@@ -989,7 +1000,7 @@
+@@ -613,6 +624,14 @@
+ 	cssProvider := gtk.NewCSSProvider()
+ 	cssProvider.LoadFromData(`
+ 		#chat-view-box { background-color: #efe7de; }
++		/* spacewar (2026-12-25): fondo translúcido en los iconos de la barra del chat */
++		.input-bar-btn {
++			background-color: alpha(#000000, 0.5);
++			border-radius: 9999px;
++			color: #ffffff;
++			min-width: 24px;
++			min-height: 24px;
++		}
+ 		#message-list { background-color: #efe7de; }
+ 		.message-row { background-color: transparent; padding: 8px 12px; }
+ 		.message-row-connected { padding-top: 1px; padding-bottom: 1px; }
+@@ -989,7 +1008,7 @@
  func (a *App) ShowQRCode(tex *gdk.Texture) {
  	if a.QRDialog == nil {
  		a.QRDialog = gtk.NewWindow()
@@ -498,42 +513,34 @@
  		fd.SendButton.SetLabel(fmt.Sprintf("Encaminhar (%d)", count))
 --- a/internal/ui/chat/inputbar.go
 +++ b/internal/ui/chat/inputbar.go
-@@ -132,7 +132,7 @@
+@@ -131,6 +131,7 @@
+ 	ib.setupMentions()
  
  	stickerButton := gtk.NewButtonFromIconName("face-smile-symbolic")
++stickerButton.AddCSSClass("input-bar-btn")
  	stickerButton.SetVAlign(gtk.AlignEnd)
--	stickerButton.SetTooltipText("Stickers")
-+	stickerButton.SetTooltipText(T("Stickers"))
+ 	stickerButton.SetTooltipText("Stickers")
  	ib.StickerButton = stickerButton
+@@ -185,9 +186,11 @@
+ 	})
  
- 	ib.StickerPicker = NewStickerPicker(stickerButton, ctx)
-@@ -189,7 +189,7 @@
+ 	fileButton := gtk.NewButtonFromIconName("mail-attachment-symbolic")
++fileButton.AddCSSClass("input-bar-btn")
+ 	fileButton.SetVAlign(gtk.AlignEnd)
  
  	pollButton := gtk.NewButtonFromIconName("view-list-bullet-symbolic")
++pollButton.AddCSSClass("input-bar-btn")
  	pollButton.SetVAlign(gtk.AlignEnd)
--	pollButton.SetTooltipText("Criar enquete")
-+	pollButton.SetTooltipText(T("Criar enquete"))
+ 	pollButton.SetTooltipText("Criar enquete")
  	pollButton.ConnectClicked(func() {
- 		if ib.OnCreatePoll != nil {
- 			ib.OnCreatePoll()
-@@ -407,7 +407,7 @@
- 	ib.ReplyPreviewLabel.SetMarkup("Editando mensagem: <i>" + glib.MarkupEscapeText(preview) + "</i>")
- 	ib.ReplyPreviewBox.Show()
- 	if ib.SendButton != nil {
--		ib.SendButton.SetLabel("Salvar")
-+		ib.SendButton.SetLabel(T("Salvar"))
- 	}
- 	ib.setContent(text, spans)
- 	ib.TextView.GrabFocus()
-@@ -418,7 +418,7 @@
- 		ib.EditToID = ""
- 		ib.ReplyPreviewBox.Hide()
- 		if ib.SendButton != nil {
--			ib.SendButton.SetLabel("Send")
-+			ib.SendButton.SetLabel(T("Send"))
- 		}
- 		ib.SetText("")
- 	}
+@@ -197,6 +200,7 @@
+ 	})
+ 
+ 	sendButton := gtk.NewButtonWithLabel("Send")
++sendButton.AddCSSClass("input-bar-btn")
+ 	sendButton.SetVAlign(gtk.AlignEnd)
+ 	ib.SendButton = sendButton
+ 
 --- a/internal/ui/chat/messagelist.go
 +++ b/internal/ui/chat/messagelist.go
 @@ -128,7 +128,7 @@
