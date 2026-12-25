@@ -1,0 +1,37 @@
+# spacewar (2026-12-25): whats-gtk — cliente WhatsApp nativo (Go + GTK4/libadwaita + whatsmeow).
+pkgname=whats-gtk
+pkgver=0.1.0
+pkgrel=0
+_commit=main
+pkgdesc="Unofficial native WhatsApp client (Go, GTK4/libadwaita, whatsmeow)"
+url="https://github.com/n-qber/whats-gtk"
+arch="aarch64"
+license="MIT"
+depends="gtk4.0 libadwaita alsa-lib sqlite-libs"
+makedepends="go gtk4.0-dev libadwaita-dev alsa-lib-dev sqlite-dev mold pkgconf"
+options="!check !strip"
+source="https://github.com/n-qber/whats-gtk/archive/$_commit/whats-gtk-$_commit.tar.gz
+	0001-musl-sin-malloc_trim.patch"
+builddir="$srcdir/whats-gtk-$_commit"
+
+prepare() {
+	default_prepare
+}
+
+build() {
+	cd "$builddir"
+	export CGO_CFLAGS="-O2 -pipe"
+	go build -trimpath -ldflags="-s -w" -o whats-gtk ./cmd/whats-gtk
+}
+
+package() {
+	install -Dm755 "$builddir/whats-gtk" "$pkgdir/usr/bin/whats-gtk"
+	install -Dm644 "$builddir/data/com.github.user.whats-gtk.desktop" \
+		"$pkgdir/usr/share/applications/com.github.user.whats-gtk.desktop"
+	install -Dm644 "$builddir/cmd/whats-gtk/assets/icon.png" \
+		"$pkgdir/usr/share/icons/hicolor/512x512/apps/com.github.user.whats-gtk.png"
+}
+
+sha512sums="
+1c633ed6f0017a30cd189e8b6f0c9e2575e4a790e8bed9e45b2ccaf485f1389f06f552dad3f07fe9f80fdc6106cb7141aa7f967c0fb848985ef5b149310ebeb5  whats-gtk-main.tar.gz
+58cce565b447e1c6ab3ff4e77094ce31fd784bf2cc72d32a8c303d2ff0846b3ddf906d7813757ed9aff1f39c11680b9bf43955680bc9a4957c70973a43fc280c  0001-musl-sin-malloc_trim.patch"
