@@ -1,0 +1,1297 @@
+--- a/internal/bridge/bridge.go
++++ b/internal/bridge/bridge.go
+@@ -354,7 +354,16 @@
+ // setupUIHandlers wires all UI callbacks to the ChatController and InputManager.
+ func (br *Bridge) setupUIHandlers() {
+ 	br.Chat.WireInfoViewCallbacks()
+-	br.App.Sidebar.OnChatSelected = br.Chat.HandleChatSelected
++	// spacewar (2026-12-25): al elegir chat, plegar la barra lateral (teléfono).
++	sel := br.Chat.HandleChatSelected
++	br.App.Sidebar.OnChatSelected = func(jid string) {
++		if sel != nil {
++			sel(jid)
++		}
++		if br.App.SplitView != nil && !br.App.SplitView.Collapsed() {
++			br.App.SplitView.SetCollapsed(true)
++		}
++	}
+ 	br.App.Sidebar.OnSearch = br.Chat.HandleSearch
+ 	br.App.Sidebar.OnPinChat = br.Chat.HandlePinChat
+ 	br.App.Sidebar.OnArchiveChat = br.Chat.HandleArchiveChat
+--- a/internal/i18n/i18n.go
++++ b/internal/i18n/i18n.go
+@@ -0,0 +1,65 @@
++// spacewar (2026-12-25): traducción al español sin tocar el upstream.
++// El proyecto no trae i18n (cadenas en duro), así que se añade un diccionario
++// y T() se usa en los puntos donde se crean los textos visibles.
++package i18n
++
++var textos = map[string]string{
++	"Scan this QR code with WhatsApp on your phone": "Escanea este código QR con WhatsApp en tu teléfono",
++	"Phone number":                    "Número de teléfono",
++	"Search chats":                    "Buscar chats",
++	"All Chats":                       "Todos los chats",
++	"Unread":                          "No leídos",
++	"Pinned":                          "Fijados",
++	"Archive":                         "Archivar",
++	"Archived":                        "Archivados",
++	"Favorites":                       "Favoritos",
++	"Settings":                        "Ajustes",
++	"Preferences":                     "Preferencias",
++	"Logout":                          "Cerrar sesión",
++	"Close":                           "Cerrar",
++	"Cancel":                          "Cancelar",
++	"Send":                            "Enviar",
++	"Reply":                           "Responder",
++	"Forward":                         "Reenviar",
++	"Delete":                          "Eliminar",
++	"Copy":                            "Copiar",
++	"Copy text":                       "Copiar texto",
++	"Pin":                             "Fijar",
++	"Unpin":                           "Desfijar",
++	"Mute":                            "Silenciar",
++	"Unmute":                          "Dessilenciar",
++	"Mark as read":                    "Marcar como leído",
++	"Mark as unread":                  "Marcar como no leído",
++	"Chat info":                       "Información del chat",
++	"Muted":                           "Silenciado",
++	"Pinned messages":                 "Mensajes fijados",
++	"Send message":                    "Enviar mensaje",
++	"Message":                         "Mensaje",
++	"Type a message":                  "Escribe un mensaje",
++	"No chats yet":                    "Aún no hay chats",
++	"Connecting":                      "Conectando",
++	"Disconnected":                    "Desconectado",
++	"Loading":                         "Cargando",
++	"Today":                           "Hoy",
++	"Yesterday":                       "Ayer",
++	"Media":                           "Multimedia",
++	"Documents":                       "Documentos",
++	"Links":                           "Enlaces",
++	"Members":                         "Miembros",
++	"Group info":                      "Información del grupo",
++	"Exit group":                      "Salir del grupo",
++	"Block":                           "Bloquear",
++	"Unblock":                         "Desbloquear",
++	"Dark":                            "Oscuro",
++	"Light":                           "Claro",
++	"About":                           "Acerca de",
++}
++
++// T traduce una cadena visible al español; si no está en el diccionario,
++// devuelve el original (inglés).
++func T(s string) string {
++	if t, ok := textos[s]; ok {
++		return t
++	}
++	return s
++}
+--- a/internal/ui/app.go
++++ b/internal/ui/app.go
+@@ -27,6 +27,7 @@
+ 	ChatView                *chat.ChatView
+ 	InfoView                *info.InfoView
+ 	InfoFlap                *adw.Flap
++	SplitView               *adw.OverlaySplitView
+ 	QRDialog                *gtk.Window
+ 	QRImage                 *gtk.Image
+ 	ZoomLevel               float64
+@@ -53,7 +54,7 @@
+ 
+ func NewApp(app *adw.Application, bus *events.EventBus) (*App, error) {
+ 	window := adw.NewApplicationWindow(&app.Application)
+-	window.SetTitle("WhatsApp GTK")
++	window.SetTitle(T("WhatsApp GTK"))
+ 	window.SetDefaultSize(1000, 700)
+ 	window.SetHideOnClose(false)
+ 
+@@ -87,7 +88,16 @@
+ 	var a *App
+ 
+ 	cv.OnHeaderClick = func() {
+-		if a != nil && a.ActiveMainJID == "" {
++		if a == nil {
++			return
++		}
++		if splitView.ShowSidebar() && !splitView.Collapsed() {
++			// barra desplegada sobre el chat: plegarla y quedarse en el chat
++			splitView.SetShowSidebar(false)
++			return
++		}
++		if a.ActiveMainJID != "" {
++			splitView.SetShowSidebar(true)
+ 			return
+ 		}
+ 		infoFlap.SetRevealFlap(!infoFlap.RevealFlap())
+@@ -107,6 +117,7 @@
+ 		ChatView:        cv,
+ 		InfoView:        iv,
+ 		InfoFlap:        infoFlap,
++		SplitView:       splitView,
+ 		ZoomLevel:       1.0,
+ 		ZoomCSSProvider: gtk.NewCSSProvider(),
+ 		DetachedChats:   make(map[string]*chat.ChatView),
+@@ -989,7 +1000,7 @@
+ func (a *App) ShowQRCode(tex *gdk.Texture) {
+ 	if a.QRDialog == nil {
+ 		a.QRDialog = gtk.NewWindow()
+-		a.QRDialog.SetTitle("Scan QR Code")
++		a.QRDialog.SetTitle(T("Scan QR Code"))
+ 		a.QRDialog.SetTransientFor(&a.Window.Window)
+ 		a.QRDialog.SetModal(true)
+ 		a.QRDialog.SetResizable(false)
+--- a/internal/ui/call/call_window.go
++++ b/internal/ui/call/call_window.go
+@@ -43,7 +43,7 @@
+ // NewCallWindow creates and initializes a Libadwaita call window.
+ func NewCallWindow(parent *gtk.Window) *CallWindow {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Chamada WhatsApp")
++	win.SetTitle(T("Chamada WhatsApp"))
+ 	win.SetDefaultSize(380, 500)
+ 	win.SetResizable(false)
+ 	if parent != nil {
+@@ -123,19 +123,19 @@
+ 	muteBtn.SetIconName("audio-input-microphone-symbolic")
+ 	muteBtn.AddCSSClass("circular")
+ 	muteBtn.AddCSSClass("call-btn-circle")
+-	muteBtn.SetTooltipText("Silenciar Microfone")
++	muteBtn.SetTooltipText(T("Silenciar Microfone"))
+ 
+ 	shareScreenBtn := gtk.NewToggleButton()
+ 	shareScreenBtn.SetIconName("display-symbolic")
+ 	shareScreenBtn.AddCSSClass("circular")
+ 	shareScreenBtn.AddCSSClass("call-btn-circle")
+-	shareScreenBtn.SetTooltipText("Compartilhar Tela")
++	shareScreenBtn.SetTooltipText(T("Compartilhar Tela"))
+ 
+ 	hangupBtn := gtk.NewButtonFromIconName("call-stop-symbolic")
+ 	hangupBtn.AddCSSClass("circular")
+ 	hangupBtn.AddCSSClass("destructive-action")
+ 	hangupBtn.AddCSSClass("call-btn-circle")
+-	hangupBtn.SetTooltipText("Desligar")
++	hangupBtn.SetTooltipText(T("Desligar"))
+ 
+ 	activeBox.Append(muteBtn)
+ 	activeBox.Append(shareScreenBtn)
+@@ -152,13 +152,13 @@
+ 	declineBtn.AddCSSClass("circular")
+ 	declineBtn.AddCSSClass("destructive-action")
+ 	declineBtn.AddCSSClass("call-btn-circle")
+-	declineBtn.SetTooltipText("Recusar Chamada")
++	declineBtn.SetTooltipText(T("Recusar Chamada"))
+ 
+ 	acceptBtn := gtk.NewButtonFromIconName("call-start-symbolic")
+ 	acceptBtn.AddCSSClass("circular")
+ 	acceptBtn.AddCSSClass("suggested-action")
+ 	acceptBtn.AddCSSClass("call-btn-circle")
+-	acceptBtn.SetTooltipText("Atender Chamada")
++	acceptBtn.SetTooltipText(T("Atender Chamada"))
+ 
+ 	incomingBox.Append(declineBtn)
+ 	incomingBox.Append(acceptBtn)
+@@ -324,42 +324,42 @@
+ 		cw.ShareScreenBtn.SetActive(info.IsScreenSharing)
+ 		if info.IsScreenSharing {
+ 			cw.ShareScreenBtn.AddCSSClass("suggested-action")
+-			cw.ShareScreenBtn.SetTooltipText("Parar Compartilhamento de Tela")
++			cw.ShareScreenBtn.SetTooltipText(T("Parar Compartilhamento de Tela"))
+ 		} else {
+ 			cw.ShareScreenBtn.RemoveCSSClass("suggested-action")
+-			cw.ShareScreenBtn.SetTooltipText("Compartilhar Tela")
++			cw.ShareScreenBtn.SetTooltipText(T("Compartilhar Tela"))
+ 		}
+ 
+ 		switch info.State {
+ 		case calling.CallStateIncoming:
+-			cw.StatusLabel.SetText("Recebendo chamada...")
++			cw.StatusLabel.SetText(T("Recebendo chamada..."))
+ 			cw.DurationLabel.SetVisible(false)
+ 			cw.IncomingControlsBox.SetVisible(true)
+ 			cw.ActiveControlsBox.SetVisible(false)
+ 
+ 		case calling.CallStateOutgoing:
+-			cw.StatusLabel.SetText("Chamando...")
++			cw.StatusLabel.SetText(T("Chamando..."))
+ 			cw.DurationLabel.SetVisible(false)
+ 			cw.IncomingControlsBox.SetVisible(false)
+ 			cw.ActiveControlsBox.SetVisible(true)
+ 
+ 		case calling.CallStateConnecting:
+-			cw.StatusLabel.SetText("Conectando...")
++			cw.StatusLabel.SetText(T("Conectando..."))
+ 			cw.DurationLabel.SetVisible(false)
+ 			cw.IncomingControlsBox.SetVisible(false)
+ 			cw.ActiveControlsBox.SetVisible(true)
+ 
+ 		case calling.CallStateActive:
+ 			if info.RemoteScreenSharing {
+-				cw.StatusLabel.SetText("Compartilhando tela...")
++				cw.StatusLabel.SetText(T("Compartilhando tela..."))
+ 				cw.SetVideoVisible(true)
+ 			} else if info.RemoteVideoActive {
+-				cw.StatusLabel.SetText("Vídeo ativo")
++				cw.StatusLabel.SetText(T("Vídeo ativo"))
+ 				cw.SetVideoVisible(true)
+ 			} else if info.IsScreenSharing {
+-				cw.StatusLabel.SetText("Você está compartilhando tela")
++				cw.StatusLabel.SetText(T("Você está compartilhando tela"))
+ 			} else {
+-				cw.StatusLabel.SetText("Em chamada")
++				cw.StatusLabel.SetText(T("Em chamada"))
+ 			}
+ 
+ 			cw.IncomingControlsBox.SetVisible(false)
+--- a/internal/ui/call/zz_i18n.go
++++ b/internal/ui/call/zz_i18n.go
+@@ -0,0 +1,5 @@
++package call
++
++import "whats-gtk/internal/i18n"
++
++var T = i18n.T
+--- a/internal/ui/chat/caption_dialog.go
++++ b/internal/ui/chat/caption_dialog.go
+@@ -19,7 +19,7 @@
+ // ShowMediaCaptionDialog displays a preview and caption dialog before sending media.
+ func ShowMediaCaptionDialog(parent *gtk.Window, filePath string, tex *gdk.Texture, onConfirm func(caption string)) *MediaCaptionDialog {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Enviar Mídia")
++	win.SetTitle(T("Enviar Mídia"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+@@ -97,7 +97,7 @@
+ 
+ 	// Caption entry
+ 	entry := gtk.NewEntry()
+-	entry.SetPlaceholderText("Adicione uma legenda...")
++	entry.SetPlaceholderText(T("Adicione uma legenda..."))
+ 	entry.SetHExpand(true)
+ 	contentBox.Append(entry)
+ 	dialog.Entry = entry
+--- a/internal/ui/chat/chatview.go
++++ b/internal/ui/chat/chatview.go
+@@ -476,8 +476,8 @@
+ 	emptyHeaderBar.SetShowEndTitleButtons(true)
+ 
+ 	statusPage := adw.NewStatusPage()
+-	statusPage.SetTitle("No Conversation")
+-	statusPage.SetDescription("Select a chat from the sidebar to start messaging")
++	statusPage.SetTitle(T("No Conversation"))
++	statusPage.SetDescription(T("Select a chat from the sidebar to start messaging"))
+ 	statusPage.SetIconName("chat-message-new-symbolic")
+ 	statusPage.SetVExpand(true)
+ 	statusPage.SetHExpand(true)
+--- a/internal/ui/chat/forward_dialog.go
++++ b/internal/ui/chat/forward_dialog.go
+@@ -35,7 +35,7 @@
+ 
+ func ShowForwardDialog(parent *gtk.Window, contacts []ForwardContactItem, onForward func(targetJIDs []string)) *ForwardDialog {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Encaminhar mensagem")
++	win.SetTitle(T("Encaminhar mensagem"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+@@ -94,7 +94,7 @@
+ 	contentBox.SetMarginBottom(12)
+ 
+ 	searchEntry := gtk.NewSearchEntry()
+-	searchEntry.SetPlaceholderText("Pesquisar contatos ou grupos...")
++	searchEntry.SetPlaceholderText(T("Pesquisar contatos ou grupos..."))
+ 	searchEntry.ConnectChanged(func() {
+ 		fd.filterContacts(searchEntry.Text())
+ 	})
+@@ -208,7 +208,7 @@
+ 	}
+ 	if count == 0 {
+ 		fd.SendButton.SetSensitive(false)
+-		fd.SendButton.SetLabel("Encaminhar")
++		fd.SendButton.SetLabel(T("Encaminhar"))
+ 	} else {
+ 		fd.SendButton.SetSensitive(true)
+ 		fd.SendButton.SetLabel(fmt.Sprintf("Encaminhar (%d)", count))
+--- a/internal/ui/chat/inputbar.go
++++ b/internal/ui/chat/inputbar.go
+@@ -132,7 +132,7 @@
+ 
+ 	stickerButton := gtk.NewButtonFromIconName("face-smile-symbolic")
+ 	stickerButton.SetVAlign(gtk.AlignEnd)
+-	stickerButton.SetTooltipText("Stickers")
++	stickerButton.SetTooltipText(T("Stickers"))
+ 	ib.StickerButton = stickerButton
+ 
+ 	ib.StickerPicker = NewStickerPicker(stickerButton, ctx)
+@@ -189,7 +189,7 @@
+ 
+ 	pollButton := gtk.NewButtonFromIconName("view-list-bullet-symbolic")
+ 	pollButton.SetVAlign(gtk.AlignEnd)
+-	pollButton.SetTooltipText("Criar enquete")
++	pollButton.SetTooltipText(T("Criar enquete"))
+ 	pollButton.ConnectClicked(func() {
+ 		if ib.OnCreatePoll != nil {
+ 			ib.OnCreatePoll()
+@@ -407,7 +407,7 @@
+ 	ib.ReplyPreviewLabel.SetMarkup("Editando mensagem: <i>" + glib.MarkupEscapeText(preview) + "</i>")
+ 	ib.ReplyPreviewBox.Show()
+ 	if ib.SendButton != nil {
+-		ib.SendButton.SetLabel("Salvar")
++		ib.SendButton.SetLabel(T("Salvar"))
+ 	}
+ 	ib.setContent(text, spans)
+ 	ib.TextView.GrabFocus()
+@@ -418,7 +418,7 @@
+ 		ib.EditToID = ""
+ 		ib.ReplyPreviewBox.Hide()
+ 		if ib.SendButton != nil {
+-			ib.SendButton.SetLabel("Send")
++			ib.SendButton.SetLabel(T("Send"))
+ 		}
+ 		ib.SetText("")
+ 	}
+--- a/internal/ui/chat/messagelist.go
++++ b/internal/ui/chat/messagelist.go
+@@ -128,7 +128,7 @@
+ 	ml.SelectionBar.AddCSSClass("selection-bar")
+ 
+ 	cancelBtn := gtk.NewButtonFromIconName("window-close-symbolic")
+-	cancelBtn.SetTooltipText("Cancelar seleção")
++	cancelBtn.SetTooltipText(T("Cancelar seleção"))
+ 	cancelBtn.ConnectClicked(func() {
+ 		ml.ExitSelectionMode()
+ 	})
+--- a/internal/ui/chat/poll_dialog.go
++++ b/internal/ui/chat/poll_dialog.go
+@@ -45,7 +45,7 @@
+ // ShowPollDialog displays a form to create a poll.
+ func ShowPollDialog(parent *gtk.Window, onSend func(question string, options []string, multiple bool)) {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Criar enquete")
++	win.SetTitle(T("Criar enquete"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+@@ -64,7 +64,7 @@
+ 	headerBar.PackEnd(sendBtn)
+ 
+ 	questionEntry := gtk.NewEntry()
+-	questionEntry.SetPlaceholderText("Faça uma pergunta")
++	questionEntry.SetPlaceholderText(T("Faça uma pergunta"))
+ 	questionEntry.SetMaxLength(pollMaxQuestionLen)
+ 
+ 	optionsBox := gtk.NewBox(gtk.OrientationVertical, 6)
+@@ -92,7 +92,7 @@
+ 	addOption = func() {
+ 		idx := len(optionEntries)
+ 		entry := gtk.NewEntry()
+-		entry.SetPlaceholderText("Adicionar opção")
++		entry.SetPlaceholderText(T("Adicionar opção"))
+ 		entry.SetMaxLength(pollMaxOptionLen)
+ 		entry.ConnectChanged(func() {
+ 			// Keep an empty entry at the end while there is room for one.
+--- a/internal/ui/chat/poll_votes_dialog.go
++++ b/internal/ui/chat/poll_votes_dialog.go
+@@ -24,7 +24,7 @@
+ // ShowPollVotesDialog lists who voted for each option of a poll.
+ func ShowPollVotesDialog(parent *gtk.Window, question string, results []PollResult) {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Votos da enquete")
++	win.SetTitle(T("Votos da enquete"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+--- a/internal/ui/chat/sticker_picker.go
++++ b/internal/ui/chat/sticker_picker.go
+@@ -75,7 +75,7 @@
+ 	topBox.Append(spacer)
+ 
+ 	syncBtn := gtk.NewButtonFromIconName("view-refresh-symbolic")
+-	syncBtn.SetTooltipText("Sync favorites from WhatsApp")
++	syncBtn.SetTooltipText(T("Sync favorites from WhatsApp"))
+ 	syncBtn.AddCSSClass("flat")
+ 	syncBtn.ConnectClicked(func() {
+ 		sp.lastSyncTime = time.Now()
+@@ -90,7 +90,7 @@
+ 	topBox.Append(syncBtn)
+ 
+ 	addCustomBtn := gtk.NewButtonFromIconName("list-add-symbolic")
+-	addCustomBtn.SetTooltipText("Send image or .webp file as sticker")
++	addCustomBtn.SetTooltipText(T("Send image or .webp file as sticker"))
+ 	addCustomBtn.AddCSSClass("flat")
+ 	topBox.Append(addCustomBtn)
+ 
+@@ -166,7 +166,7 @@
+ 	// File chooser for custom stickers
+ 	addCustomBtn.ConnectClicked(func() {
+ 		dialog := gtk.NewFileDialog()
+-		dialog.SetTitle("Select Sticker Image")
++		dialog.SetTitle(T("Select Sticker Image"))
+ 
+ 		filter := gtk.NewFileFilter()
+ 		filter.SetName("Sticker Images (*.webp, *.png, *.jpg, *.gif)")
+--- a/internal/ui/chat/topbar.go
++++ b/internal/ui/chat/topbar.go
+@@ -27,24 +27,24 @@
+ 
+ 	winTitle := adw.NewWindowTitle("Select a chat", "")
+ 	winTitle.AddCSSClass("chat-header-name")
+-	winTitle.SetTooltipText("Ver informações do chat")
++	winTitle.SetTooltipText(T("Ver informações do chat"))
+ 	header.SetTitleWidget(winTitle)
+ 
+ 	headerAvatar := adw.NewAvatar(32, "", true)
+-	headerAvatar.SetTooltipText("Ver informações do chat")
++	headerAvatar.SetTooltipText(T("Ver informações do chat"))
+ 	header.PackStart(headerAvatar)
+ 
+ 	detachBtn := gtk.NewButtonFromIconName("window-new-symbolic")
+-	detachBtn.SetTooltipText("Detach chat into separate window")
++	detachBtn.SetTooltipText(T("Detach chat into separate window"))
+ 	header.PackEnd(detachBtn)
+ 
+ 	videoCallBtn := gtk.NewButtonFromIconName("camera-video-symbolic")
+-	videoCallBtn.SetTooltipText("Iniciar chamada de vídeo")
++	videoCallBtn.SetTooltipText(T("Iniciar chamada de vídeo"))
+ 	videoCallBtn.SetVisible(false)
+ 	header.PackEnd(videoCallBtn)
+ 
+ 	audioCallBtn := gtk.NewButtonFromIconName("call-start-symbolic")
+-	audioCallBtn.SetTooltipText("Iniciar chamada de voz")
++	audioCallBtn.SetTooltipText(T("Iniciar chamada de voz"))
+ 	audioCallBtn.SetVisible(false)
+ 	header.PackEnd(audioCallBtn)
+ 
+--- a/internal/ui/chat/zz_i18n.go
++++ b/internal/ui/chat/zz_i18n.go
+@@ -0,0 +1,5 @@
++package chat
++
++import "whats-gtk/internal/i18n"
++
++var T = i18n.T
+--- a/internal/ui/info/dialogs.go
++++ b/internal/ui/info/dialogs.go
+@@ -19,7 +19,7 @@
+ // ShowAddParticipantsDialog displays a dialog to select multiple contacts to add to a group.
+ func ShowAddParticipantsDialog(parent *gtk.Window, contacts []ContactItem, onAdd func(targetJIDs []string)) {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Adicionar participantes")
++	win.SetTitle(T("Adicionar participantes"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+@@ -53,7 +53,7 @@
+ 	searchEntry.SetMarginBottom(8)
+ 	searchEntry.SetMarginStart(12)
+ 	searchEntry.SetMarginEnd(12)
+-	searchEntry.SetPlaceholderText("Buscar contatos...")
++	searchEntry.SetPlaceholderText(T("Buscar contatos..."))
+ 	mainBox.Append(searchEntry)
+ 
+ 	listBox := gtk.NewListBox()
+@@ -76,7 +76,7 @@
+ 			addBtn.SetLabel("Adicionar (" + string(rune('0'+count)) + ")")
+ 			addBtn.SetSensitive(true)
+ 		} else {
+-			addBtn.SetLabel("Adicionar")
++			addBtn.SetLabel(T("Adicionar"))
+ 			addBtn.SetSensitive(false)
+ 		}
+ 	}
+@@ -146,7 +146,7 @@
+ // ShowCreateCommunityDialog prompts for name and description to create a new community.
+ func ShowCreateCommunityDialog(parent *gtk.Window, onCreate func(name, desc string)) {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Nova Comunidade")
++	win.SetTitle(T("Nova Comunidade"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+@@ -184,11 +184,11 @@
+ 	prefGroup.SetDescription("Crie uma comunidade para organizar grupos relacionados e enviar avisos.")
+ 
+ 	nameRow := adw.NewEntryRow()
+-	nameRow.SetTitle("Nome da comunidade")
++	nameRow.SetTitle(T("Nome da comunidade"))
+ 	nameRow.SetShowApplyButton(false)
+ 
+ 	descRow := adw.NewEntryRow()
+-	descRow.SetTitle("Descrição (opcional)")
++	descRow.SetTitle(T("Descrição (opcional)"))
+ 	descRow.SetShowApplyButton(false)
+ 
+ 	prefGroup.Add(nameRow)
+@@ -220,7 +220,7 @@
+ // ShowCreateSubGroupDialog prompts for a name to create a new sub-group in a community.
+ func ShowCreateSubGroupDialog(parent *gtk.Window, communityName string, onCreate func(name string)) {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Novo Grupo na Comunidade")
++	win.SetTitle(T("Novo Grupo na Comunidade"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+@@ -260,7 +260,7 @@
+ 	}
+ 
+ 	nameRow := adw.NewEntryRow()
+-	nameRow.SetTitle("Nome do grupo")
++	nameRow.SetTitle(T("Nome do grupo"))
+ 	nameRow.SetShowApplyButton(false)
+ 
+ 	prefGroup.Add(nameRow)
+@@ -290,7 +290,7 @@
+ // ShowLinkGroupDialog allows selecting an existing group to link to a community.
+ func ShowLinkGroupDialog(parent *gtk.Window, groups []ContactItem, onLink func(targetJID string)) {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Vincular grupo à comunidade")
++	win.SetTitle(T("Vincular grupo à comunidade"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+@@ -317,7 +317,7 @@
+ 	searchEntry.SetMarginBottom(8)
+ 	searchEntry.SetMarginStart(12)
+ 	searchEntry.SetMarginEnd(12)
+-	searchEntry.SetPlaceholderText("Buscar seus grupos...")
++	searchEntry.SetPlaceholderText(T("Buscar seus grupos..."))
+ 	mainBox.Append(searchEntry)
+ 
+ 	listBox := gtk.NewListBox()
+--- a/internal/ui/info/infoview.go
++++ b/internal/ui/info/infoview.go
+@@ -126,7 +126,7 @@
+ 	headerBar.SetDecorationLayout(chat.WindowDecorationLayout())
+ 
+ 	backBtn := gtk.NewButtonFromIconName("go-previous-symbolic")
+-	backBtn.SetTooltipText("Voltar (Esc)")
++	backBtn.SetTooltipText(T("Voltar (Esc)"))
+ 	headerBar.PackStart(backBtn)
+ 
+ 	titleWidget := adw.NewWindowTitle("Dados do contato", "")
+@@ -164,7 +164,7 @@
+ 
+ 	iv.EditNameBtn = gtk.NewButtonFromIconName("document-edit-symbolic")
+ 	iv.EditNameBtn.AddCSSClass("flat")
+-	iv.EditNameBtn.SetTooltipText("Editar nome")
++	iv.EditNameBtn.SetTooltipText(T("Editar nome"))
+ 	iv.EditNameBtn.SetVisible(false)
+ 	nameBox.Append(iv.EditNameBtn)
+ 	mainBox.Append(nameBox)
+@@ -186,9 +186,9 @@
+ 
+ 	// 1. Linked Community (when viewing a sub-group)
+ 	iv.ParentCommunityGroup = adw.NewPreferencesGroup()
+-	iv.ParentCommunityGroup.SetTitle("Comunidade")
++	iv.ParentCommunityGroup.SetTitle(T("Comunidade"))
+ 	iv.ParentCommunityRow = adw.NewActionRow()
+-	iv.ParentCommunityRow.SetTitle("Ver comunidade vinculada")
++	iv.ParentCommunityRow.SetTitle(T("Ver comunidade vinculada"))
+ 	iv.ParentCommunityRow.AddPrefix(gtk.NewImageFromIconName("system-users-symbolic"))
+ 	openCommBtn := gtk.NewButtonFromIconName("go-next-symbolic")
+ 	openCommBtn.AddCSSClass("flat")
+@@ -206,14 +206,14 @@
+ 
+ 	// 2. Description
+ 	iv.GroupDescGroup = adw.NewPreferencesGroup()
+-	iv.GroupDescGroup.SetTitle("Descrição")
++	iv.GroupDescGroup.SetTitle(T("Descrição"))
+ 	iv.GroupDescRow = adw.NewActionRow()
+ 	iv.GroupDescRow.SetSubtitleLines(0)
+ 
+ 	iv.EditDescBtn = gtk.NewButtonFromIconName("document-edit-symbolic")
+ 	iv.EditDescBtn.AddCSSClass("flat")
+ 	iv.EditDescBtn.SetVAlign(gtk.AlignCenter)
+-	iv.EditDescBtn.SetTooltipText("Editar descrição")
++	iv.EditDescBtn.SetTooltipText(T("Editar descrição"))
+ 	iv.EditDescBtn.SetVisible(false)
+ 	iv.GroupDescRow.AddSuffix(iv.EditDescBtn)
+ 
+@@ -228,7 +228,7 @@
+ 			if val != "" {
+ 				iv.GroupDescRow.SetSubtitle(val)
+ 			} else {
+-				iv.GroupDescRow.SetSubtitle("Adicionar uma descrição...")
++				iv.GroupDescRow.SetSubtitle(T("Adicionar uma descrição..."))
+ 			}
+ 			if iv.OnEditGroupDescription != nil {
+ 				iv.OnEditGroupDescription(val)
+@@ -248,7 +248,7 @@
+ 
+ 	// 3. Community Sub-groups (when viewing a Community)
+ 	iv.CommunityGroupsGroup = adw.NewPreferencesGroup()
+-	iv.CommunityGroupsGroup.SetTitle("Grupos desta comunidade")
++	iv.CommunityGroupsGroup.SetTitle(T("Grupos desta comunidade"))
+ 
+ 	communityActionsBox := gtk.NewBox(gtk.OrientationHorizontal, 8)
+ 	communityActionsBox.SetMarginBottom(8)
+@@ -282,11 +282,11 @@
+ 
+ 	// 4. Group Settings / Permissions
+ 	iv.GroupSettingsGroup = adw.NewPreferencesGroup()
+-	iv.GroupSettingsGroup.SetTitle("Configurações do grupo")
++	iv.GroupSettingsGroup.SetTitle(T("Configurações do grupo"))
+ 
+ 	iv.AnnounceRow = adw.NewActionRow()
+-	iv.AnnounceRow.SetTitle("Apenas admins enviam mensagens")
+-	iv.AnnounceRow.SetSubtitle("Restringe mensagens no grupo aos administradores")
++	iv.AnnounceRow.SetTitle(T("Apenas admins enviam mensagens"))
++	iv.AnnounceRow.SetSubtitle(T("Restringe mensagens no grupo aos administradores"))
+ 	iv.AnnounceSwitch = gtk.NewSwitch()
+ 	iv.AnnounceSwitch.SetVAlign(gtk.AlignCenter)
+ 	iv.AnnounceRow.AddSuffix(iv.AnnounceSwitch)
+@@ -303,8 +303,8 @@
+ 	})
+ 
+ 	iv.LockedRow = adw.NewActionRow()
+-	iv.LockedRow.SetTitle("Apenas admins editam dados")
+-	iv.LockedRow.SetSubtitle("Restringe alteração de nome e descrição aos administradores")
++	iv.LockedRow.SetTitle(T("Apenas admins editam dados"))
++	iv.LockedRow.SetSubtitle(T("Restringe alteração de nome e descrição aos administradores"))
+ 	iv.LockedSwitch = gtk.NewSwitch()
+ 	iv.LockedSwitch.SetVAlign(gtk.AlignCenter)
+ 	iv.LockedRow.AddSuffix(iv.LockedSwitch)
+@@ -321,10 +321,10 @@
+ 	})
+ 
+ 	iv.InviteLinkRow = adw.NewActionRow()
+-	iv.InviteLinkRow.SetTitle("Link de convite do grupo")
+-	iv.InviteLinkRow.SetSubtitle("Convidar participantes através de um link")
++	iv.InviteLinkRow.SetTitle(T("Link de convite do grupo"))
++	iv.InviteLinkRow.SetSubtitle(T("Convidar participantes através de um link"))
+ 	iv.CopyInviteLinkBtn = gtk.NewButtonFromIconName("edit-copy-symbolic")
+-	iv.CopyInviteLinkBtn.SetTooltipText("Copiar link de convite")
++	iv.CopyInviteLinkBtn.SetTooltipText(T("Copiar link de convite"))
+ 	iv.CopyInviteLinkBtn.SetVAlign(gtk.AlignCenter)
+ 	iv.CopyInviteLinkBtn.ConnectClicked(func() {
+ 		if iv.OnGetInviteLink != nil {
+@@ -339,7 +339,7 @@
+ 
+ 	// 5. Participants
+ 	iv.ParticipantsGroup = adw.NewPreferencesGroup()
+-	iv.ParticipantsGroup.SetTitle("Participantes")
++	iv.ParticipantsGroup.SetTitle(T("Participantes"))
+ 
+ 	iv.AddParticipantBtn = gtk.NewButtonWithLabel("+ Adicionar")
+ 	iv.AddParticipantBtn.AddCSSClass("flat")
+@@ -358,10 +358,10 @@
+ 
+ 	// 6. Options
+ 	iv.OptionsGroup = adw.NewPreferencesGroup()
+-	iv.OptionsGroup.SetTitle("Opções")
++	iv.OptionsGroup.SetTitle(T("Opções"))
+ 
+ 	iv.MuteRow = adw.NewActionRow()
+-	iv.MuteRow.SetTitle("Silenciar notificações")
++	iv.MuteRow.SetTitle(T("Silenciar notificações"))
+ 	iv.MuteSwitch = gtk.NewSwitch()
+ 	iv.MuteSwitch.SetVAlign(gtk.AlignCenter)
+ 	iv.MuteRow.AddSuffix(iv.MuteSwitch)
+@@ -378,7 +378,7 @@
+ 	})
+ 
+ 	iv.ArchiveRow = adw.NewActionRow()
+-	iv.ArchiveRow.SetTitle("Arquivar conversa")
++	iv.ArchiveRow.SetTitle(T("Arquivar conversa"))
+ 	iv.ArchiveSwitch = gtk.NewSwitch()
+ 	iv.ArchiveSwitch.SetVAlign(gtk.AlignCenter)
+ 	iv.ArchiveRow.AddSuffix(iv.ArchiveSwitch)
+@@ -395,7 +395,7 @@
+ 	})
+ 
+ 	iv.ExitRow = adw.NewActionRow()
+-	iv.ExitRow.SetTitle("Sair do grupo")
++	iv.ExitRow.SetTitle(T("Sair do grupo"))
+ 	iv.ExitRow.SetTitleLines(1)
+ 	iv.ExitRow.SetActivatable(true)
+ 	iv.ExitRow.ConnectActivated(func() {
+@@ -461,9 +461,9 @@
+ 
+ 	if iv.TitleWidget != nil {
+ 		if strings.HasSuffix(jid, "@g.us") {
+-			iv.TitleWidget.SetTitle("Dados do grupo")
++			iv.TitleWidget.SetTitle(T("Dados do grupo"))
+ 		} else {
+-			iv.TitleWidget.SetTitle("Dados do contato")
++			iv.TitleWidget.SetTitle(T("Dados do contato"))
+ 		}
+ 	}
+ 
+@@ -492,9 +492,9 @@
+ 	iv.isArchiving = true
+ 	iv.ArchiveSwitch.SetActive(archived)
+ 	if archived {
+-		iv.ArchiveRow.SetTitle("Conversa arquivada")
++		iv.ArchiveRow.SetTitle(T("Conversa arquivada"))
+ 	} else {
+-		iv.ArchiveRow.SetTitle("Arquivar conversa")
++		iv.ArchiveRow.SetTitle(T("Arquivar conversa"))
+ 	}
+ 	iv.isArchiving = false
+ }
+@@ -503,9 +503,9 @@
+ 	iv.isMuting = true
+ 	iv.MuteSwitch.SetActive(muted)
+ 	if muted {
+-		iv.MuteRow.SetTitle("Notificações silenciadas")
++		iv.MuteRow.SetTitle(T("Notificações silenciadas"))
+ 	} else {
+-		iv.MuteRow.SetTitle("Silenciar notificações")
++		iv.MuteRow.SetTitle(T("Silenciar notificações"))
+ 	}
+ 	iv.isMuting = false
+ }
+@@ -526,11 +526,11 @@
+ 	// 1. Title
+ 	if iv.TitleWidget != nil {
+ 		if details.IsCommunity {
+-			iv.TitleWidget.SetTitle("Comunidade")
+-			iv.ExitRow.SetTitle("Sair da comunidade")
++			iv.TitleWidget.SetTitle(T("Comunidade"))
++			iv.ExitRow.SetTitle(T("Sair da comunidade"))
+ 		} else {
+-			iv.TitleWidget.SetTitle("Dados do grupo")
+-			iv.ExitRow.SetTitle("Sair do grupo")
++			iv.TitleWidget.SetTitle(T("Dados do grupo"))
++			iv.ExitRow.SetTitle(T("Sair do grupo"))
+ 		}
+ 	}
+ 
+@@ -544,7 +544,7 @@
+ 		iv.GroupDescRow.SetSubtitle(details.Description)
+ 		iv.GroupDescGroup.Show()
+ 	} else if canEdit {
+-		iv.GroupDescRow.SetSubtitle("Adicionar uma descrição...")
++		iv.GroupDescRow.SetSubtitle(T("Adicionar uma descrição..."))
+ 		iv.GroupDescGroup.Show()
+ 	} else {
+ 		iv.GroupDescGroup.Hide()
+@@ -584,14 +584,14 @@
+ 				annLabel.AddCSSClass("dim-label")
+ 				annLabel.SetVAlign(gtk.AlignCenter)
+ 				row.AddSuffix(annLabel)
+-				row.SetSubtitle("Grupo de avisos da comunidade")
++				row.SetSubtitle(T("Grupo de avisos da comunidade"))
+ 			}
+ 
+ 			// Open button
+ 			openBtn := gtk.NewButtonFromIconName("go-next-symbolic")
+ 			openBtn.AddCSSClass("flat")
+ 			openBtn.SetVAlign(gtk.AlignCenter)
+-			openBtn.SetTooltipText("Abrir grupo")
++			openBtn.SetTooltipText(T("Abrir grupo"))
+ 			openBtn.ConnectClicked(func() {
+ 				if iv.OnSelectSubGroup != nil {
+ 					iv.OnSelectSubGroup(subGroup.JID)
+@@ -604,7 +604,7 @@
+ 				unlinkBtn := gtk.NewButtonFromIconName("edit-delete-symbolic")
+ 				unlinkBtn.AddCSSClass("flat")
+ 				unlinkBtn.SetVAlign(gtk.AlignCenter)
+-				unlinkBtn.SetTooltipText("Desvincular da comunidade")
++				unlinkBtn.SetTooltipText(T("Desvincular da comunidade"))
+ 				unlinkBtn.ConnectClicked(func() {
+ 					if iv.OnUnlinkSubGroup != nil {
+ 						iv.OnUnlinkSubGroup(subGroup.JID)
+@@ -640,7 +640,7 @@
+ 		if details.InviteLink != "" {
+ 			iv.InviteLinkRow.SetSubtitle(details.InviteLink)
+ 		} else {
+-			iv.InviteLinkRow.SetSubtitle("Clique no ícone para copiar o link de convite")
++			iv.InviteLinkRow.SetSubtitle(T("Clique no ícone para copiar o link de convite"))
+ 		}
+ 
+ 		iv.GroupSettingsGroup.Show()
+@@ -688,7 +688,7 @@
+ 
+ 		if !isMe {
+ 			msgBtn := gtk.NewButtonFromIconName("chat-message-new-symbolic")
+-			msgBtn.SetTooltipText("Conversar")
++			msgBtn.SetTooltipText(T("Conversar"))
+ 			msgBtn.AddCSSClass("flat")
+ 			msgBtn.ConnectClicked(func() {
+ 				if iv.OnMessageParticipant != nil {
+@@ -700,7 +700,7 @@
+ 			if details.IsAdmin {
+ 				if !part.IsAdmin {
+ 					promoteBtn := gtk.NewButtonFromIconName("security-high-symbolic")
+-					promoteBtn.SetTooltipText("Promover a admin")
++					promoteBtn.SetTooltipText(T("Promover a admin"))
+ 					promoteBtn.AddCSSClass("flat")
+ 					promoteBtn.ConnectClicked(func() {
+ 						if iv.OnPromoteParticipant != nil {
+@@ -710,7 +710,7 @@
+ 					badgeBox.Append(promoteBtn)
+ 				} else if !part.IsOwner {
+ 					demoteBtn := gtk.NewButtonFromIconName("security-low-symbolic")
+-					demoteBtn.SetTooltipText("Remover como admin")
++					demoteBtn.SetTooltipText(T("Remover como admin"))
+ 					demoteBtn.AddCSSClass("flat")
+ 					demoteBtn.ConnectClicked(func() {
+ 						if iv.OnDemoteParticipant != nil {
+@@ -722,7 +722,7 @@
+ 
+ 				if !part.IsOwner {
+ 					removeBtn := gtk.NewButtonFromIconName("user-trash-symbolic")
+-					removeBtn.SetTooltipText("Remover do grupo")
++					removeBtn.SetTooltipText(T("Remover do grupo"))
+ 					removeBtn.AddCSSClass("flat")
+ 					removeBtn.ConnectClicked(func() {
+ 						if iv.OnRemoveParticipant != nil {
+@@ -751,6 +751,6 @@
+ 		iv.GroupDescRow.SetSubtitle(desc)
+ 		iv.GroupDescGroup.Show()
+ 	} else {
+-		iv.GroupDescRow.SetSubtitle("Adicionar uma descrição...")
++		iv.GroupDescRow.SetSubtitle(T("Adicionar uma descrição..."))
+ 	}
+ }
+--- a/internal/ui/info/zz_i18n.go
++++ b/internal/ui/info/zz_i18n.go
+@@ -0,0 +1,5 @@
++package info
++
++import "whats-gtk/internal/i18n"
++
++var T = i18n.T
+--- a/internal/ui/logview/logwindow.go
++++ b/internal/ui/logview/logwindow.go
+@@ -36,7 +36,7 @@
+ // NewLogWindow creates a new fast, bounded LogWindow instance.
+ func NewLogWindow(parent *gtk.Window, buffer *logger.RingBuffer) *LogWindow {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Logs do Sistema")
++	win.SetTitle(T("Logs do Sistema"))
+ 	win.SetDefaultSize(820, 520)
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+@@ -59,25 +59,25 @@
+ 
+ 	// Copy Button
+ 	copyBtn := gtk.NewButtonFromIconName("edit-copy-symbolic")
+-	copyBtn.SetTooltipText("Copiar logs para a área de transferência")
++	copyBtn.SetTooltipText(T("Copiar logs para a área de transferência"))
+ 	headerBar.PackStart(copyBtn)
+ 
+ 	// Clear Button
+ 	clearBtn := gtk.NewButtonFromIconName("user-trash-symbolic")
+-	clearBtn.SetTooltipText("Limpar histórico de logs")
++	clearBtn.SetTooltipText(T("Limpar histórico de logs"))
+ 	headerBar.PackStart(clearBtn)
+ 
+ 	// Auto-scroll toggle
+ 	autoScrollBtn := gtk.NewToggleButton()
+ 	autoScrollBtn.SetIconName("go-bottom-symbolic")
+-	autoScrollBtn.SetTooltipText("Rolar automaticamente para novos logs")
++	autoScrollBtn.SetTooltipText(T("Rolar automaticamente para novos logs"))
+ 	autoScrollBtn.SetActive(true)
+ 	headerBar.PackEnd(autoScrollBtn)
+ 
+ 	// Line limit dropdown (100, 250, 500)
+ 	limitStrings := []string{"100 linhas", "250 linhas", "500 linhas"}
+ 	limitDropdown := gtk.NewDropDownFromStrings(limitStrings)
+-	limitDropdown.SetTooltipText("Quantidade máxima de linhas renderizadas na tela")
++	limitDropdown.SetTooltipText(T("Quantidade máxima de linhas renderizadas na tela"))
+ 	limitDropdown.SetSelected(0) // Default: 100 lines
+ 	headerBar.PackEnd(limitDropdown)
+ 
+@@ -91,7 +91,7 @@
+ 	searchBarBox.SetMarginEnd(10)
+ 
+ 	searchEntry := gtk.NewSearchEntry()
+-	searchEntry.SetPlaceholderText("Filtrar logs por palavra-chave...")
++	searchEntry.SetPlaceholderText(T("Filtrar logs por palavra-chave..."))
+ 	searchEntry.SetHExpand(true)
+ 	searchBarBox.Append(searchEntry)
+ 
+@@ -168,9 +168,9 @@
+ 		allText := strings.Join(lines, "\n")
+ 		if disp := gdk.DisplayGetDefault(); disp != nil {
+ 			disp.Clipboard().SetText(allText)
+-			copyBtn.SetTooltipText("Copiado!")
++			copyBtn.SetTooltipText(T("Copiado!"))
+ 			glib.TimeoutAdd(2000, func() bool {
+-				copyBtn.SetTooltipText("Copiar logs para a área de transferência")
++				copyBtn.SetTooltipText(T("Copiar logs para a área de transferência"))
+ 				return false
+ 			})
+ 		}
+--- a/internal/ui/logview/zz_i18n.go
++++ b/internal/ui/logview/zz_i18n.go
+@@ -0,0 +1,5 @@
++package logview
++
++import "whats-gtk/internal/i18n"
++
++var T = i18n.T
+--- a/internal/ui/new_conversation.go
++++ b/internal/ui/new_conversation.go
+@@ -34,7 +34,7 @@
+ 
+ func ShowNewConversationDialog(parent *gtk.Window, onStart func(phone, message string, done func(err error))) *NewConversationDialog {
+ 	win := adw.NewWindow()
+-	win.SetTitle("New Conversation")
++	win.SetTitle(T("New Conversation"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+@@ -74,11 +74,11 @@
+ 	prefGroup.SetDescription("Enter the recipient's phone number with country code (e.g. +55 11 99999-9999).")
+ 
+ 	phoneRow := adw.NewEntryRow()
+-	phoneRow.SetTitle("Phone number")
++	phoneRow.SetTitle(T("Phone number"))
+ 	phoneRow.SetShowApplyButton(false)
+ 
+ 	msgRow := adw.NewEntryRow()
+-	msgRow.SetTitle("Message (optional)")
++	msgRow.SetTitle(T("Message (optional)"))
+ 	msgRow.SetShowApplyButton(false)
+ 
+ 	prefGroup.Add(phoneRow)
+@@ -122,7 +122,7 @@
+ 		if len(cleanPhone) < 8 {
+ 			statusLabel.RemoveCSSClass("dim-label")
+ 			statusLabel.AddCSSClass("error-label")
+-			statusLabel.SetText("Please enter a valid phone number with country code.")
++			statusLabel.SetText(T("Please enter a valid phone number with country code."))
+ 			return
+ 		}
+ 
+@@ -136,7 +136,7 @@
+ 
+ 		statusLabel.RemoveCSSClass("error-label")
+ 		statusLabel.AddCSSClass("dim-label")
+-		statusLabel.SetText("Checking number on WhatsApp...")
++		statusLabel.SetText(T("Checking number on WhatsApp..."))
+ 
+ 		msgText := msgRow.Text()
+ 
+--- a/internal/ui/preferences.go
++++ b/internal/ui/preferences.go
+@@ -29,7 +29,7 @@
+ // ShowPreferencesDialog presents the native GNOME Adwaita preferences window.
+ func ShowPreferencesDialog(parent *gtk.Window, notifier *notifications.Notifier, settings PreferencesSettings, onLogout func()) *adw.PreferencesWindow {
+ 	win := adw.NewPreferencesWindow()
+-	win.SetTitle("Preferências")
++	win.SetTitle(T("Preferências"))
+ 	if parent != nil {
+ 		win.SetTransientFor(parent)
+ 	}
+@@ -38,17 +38,17 @@
+ 
+ 	// General Page
+ 	page := adw.NewPreferencesPage()
+-	page.SetTitle("Geral")
++	page.SetTitle(T("Geral"))
+ 	page.SetIconName("preferences-other-symbolic")
+ 
+ 	// 1. Notifications Group
+ 	notifGroup := adw.NewPreferencesGroup()
+-	notifGroup.SetTitle("Notificações")
+-	notifGroup.SetDescription("Configurações de alertas na área de trabalho")
++	notifGroup.SetTitle(T("Notificações"))
++	notifGroup.SetDescription(T("Configurações de alertas na área de trabalho"))
+ 
+ 	dndRow := adw.NewSwitchRow()
+-	dndRow.SetTitle("Modo Não Perturbe")
+-	dndRow.SetSubtitle("Pausar todas as notificações e sons")
++	dndRow.SetTitle(T("Modo Não Perturbe"))
++	dndRow.SetSubtitle(T("Pausar todas as notificações e sons"))
+ 	if notifier != nil {
+ 		dndRow.SetActive(notifier.IsDNDEnabled())
+ 	}
+@@ -60,8 +60,8 @@
+ 	notifGroup.Add(dndRow)
+ 
+ 	soundRow := adw.NewSwitchRow()
+-	soundRow.SetTitle("Sons de notificação")
+-	soundRow.SetSubtitle("Tocar um som ao receber novas mensagens")
++	soundRow.SetTitle(T("Sons de notificação"))
++	soundRow.SetSubtitle(T("Tocar um som ao receber novas mensagens"))
+ 	if notifier != nil {
+ 		soundRow.SetActive(notifier.IsSoundEnabled())
+ 	}
+@@ -73,7 +73,7 @@
+ 	notifGroup.Add(soundRow)
+ 
+ 	grpNotifRow := adw.NewSwitchRow()
+-	grpNotifRow.SetTitle("Notificações de grupos")
++	grpNotifRow.SetTitle(T("Notificações de grupos"))
+ 	grpNotifRow.SetSubtitle("Exibir alertas na área de trabalho para mensagens recebidas em grupos")
+ 	grpNotifRow.SetActive(settings.GroupNotificationsEnabled)
+ 	grpNotifRow.Connect("notify::active", func() {
+@@ -119,11 +119,11 @@
+ 
+ 	// 2. Chat & Sidebar Group
+ 	chatGroup := adw.NewPreferencesGroup()
+-	chatGroup.SetTitle("Conversas e Barra Lateral")
++	chatGroup.SetTitle(T("Conversas e Barra Lateral"))
+ 	chatGroup.SetDescription("Configurações de exibição de mensagens e identificadores na lista")
+ 
+ 	previewRow := adw.NewSwitchRow()
+-	previewRow.SetTitle("Prévia da última mensagem")
++	previewRow.SetTitle(T("Prévia da última mensagem"))
+ 	previewRow.SetSubtitle("Exibir o texto ou mídia da última mensagem na lista de conversas")
+ 	previewRow.SetActive(settings.ShowLastMessagePreview)
+ 	previewRow.Connect("notify::active", func() {
+@@ -134,8 +134,8 @@
+ 	chatGroup.Add(previewRow)
+ 
+ 	unreadRow := adw.NewSwitchRow()
+-	unreadRow.SetTitle("Contador de não lidas em grupos")
+-	unreadRow.SetSubtitle("Exibir contador de mensagens não lidas nos títulos dos grupos")
++	unreadRow.SetTitle(T("Contador de não lidas em grupos"))
++	unreadRow.SetSubtitle(T("Exibir contador de mensagens não lidas nos títulos dos grupos"))
+ 	unreadRow.SetActive(settings.GroupUnreadEnabled)
+ 	unreadRow.Connect("notify::active", func() {
+ 		if settings.OnSettingChanged != nil {
+@@ -145,8 +145,8 @@
+ 	chatGroup.Add(unreadRow)
+ 
+ 	groupTagRow := adw.NewSwitchRow()
+-	groupTagRow.SetTitle("Identificador [G] em grupos")
+-	groupTagRow.SetSubtitle("Exibir o prefixo [G] nos nomes de grupos")
++	groupTagRow.SetTitle(T("Identificador [G] em grupos"))
++	groupTagRow.SetSubtitle(T("Exibir o prefixo [G] nos nomes de grupos"))
+ 	groupTagRow.SetActive(settings.ShowGroupTag)
+ 	groupTagRow.Connect("notify::active", func() {
+ 		if settings.OnSettingChanged != nil {
+@@ -156,8 +156,8 @@
+ 	chatGroup.Add(groupTagRow)
+ 
+ 	commTagRow := adw.NewSwitchRow()
+-	commTagRow.SetTitle("Identificador [C] em comunidades")
+-	commTagRow.SetSubtitle("Exibir o prefixo [C] nos nomes de comunidades")
++	commTagRow.SetTitle(T("Identificador [C] em comunidades"))
++	commTagRow.SetSubtitle(T("Exibir o prefixo [C] nos nomes de comunidades"))
+ 	commTagRow.SetActive(settings.ShowCommunityTag)
+ 	commTagRow.Connect("notify::active", func() {
+ 		if settings.OnSettingChanged != nil {
+@@ -167,7 +167,7 @@
+ 	chatGroup.Add(commTagRow)
+ 
+ 	softReadRow := adw.NewSwitchRow()
+-	softReadRow.SetTitle("Leitura rápida (Soft-read)")
++	softReadRow.SetTitle(T("Leitura rápida (Soft-read)"))
+ 	softReadRow.SetSubtitle("Exibir balão flutuante de leitura silenciosa ao passar o mouse sobre a conversa")
+ 	softReadRow.SetActive(settings.SoftReadEnabled)
+ 	softReadRow.Connect("notify::active", func() {
+@@ -178,13 +178,13 @@
+ 	chatGroup.Add(softReadRow)
+ 
+ 	standbyRow := adw.NewSwitchRow()
+-	standbyRow.SetTitle("Standby por inatividade")
++	standbyRow.SetTitle(T("Standby por inatividade"))
+ 	standbyRow.SetSubtitle("Ficar indisponível e não enviar confirmações de leitura após um período sem interação")
+ 	standbyRow.SetActive(settings.StandbyEnabled)
+ 
+ 	standbyTimeoutRow := adw.NewSpinRowWithRange(1, 60, 1)
+-	standbyTimeoutRow.SetTitle("Tempo até o standby")
+-	standbyTimeoutRow.SetSubtitle("Minutos sem eventos de interface antes de entrar em standby")
++	standbyTimeoutRow.SetTitle(T("Tempo até o standby"))
++	standbyTimeoutRow.SetSubtitle(T("Minutos sem eventos de interface antes de entrar em standby"))
+ 	standbyTimeoutRow.SetValue(float64(settings.StandbyTimeoutMinutes))
+ 	standbyTimeoutRow.SetSensitive(settings.StandbyEnabled)
+ 
+@@ -205,15 +205,15 @@
+ 
+ 	// 3. Storage & Media Group
+ 	storageGroup := adw.NewPreferencesGroup()
+-	storageGroup.SetTitle("Armazenamento e Mídia")
+-	storageGroup.SetDescription("Localização de mídias e arquivos baixados")
++	storageGroup.SetTitle(T("Armazenamento e Mídia"))
++	storageGroup.SetDescription(T("Localização de mídias e arquivos baixados"))
+ 
+ 	mediaRow := adw.NewActionRow()
+-	mediaRow.SetTitle("Pasta de mídias")
++	mediaRow.SetTitle(T("Pasta de mídias"))
+ 	mediaRow.SetSubtitle(paths.MediaDir())
+ 
+ 	openFolderBtn := gtk.NewButtonFromIconName("folder-open-symbolic")
+-	openFolderBtn.SetTooltipText("Abrir pasta no gerenciador de arquivos")
++	openFolderBtn.SetTooltipText(T("Abrir pasta no gerenciador de arquivos"))
+ 	openFolderBtn.SetVAlign(gtk.AlignCenter)
+ 	openFolderBtn.ConnectClicked(func() {
+ 		_ = exec.Command("xdg-open", paths.MediaDir()).Start()
+@@ -224,11 +224,11 @@
+ 
+ 	// 4. Diagnostics & Logs Group
+ 	diagGroup := adw.NewPreferencesGroup()
+-	diagGroup.SetTitle("Diagnóstico")
+-	diagGroup.SetDescription("Visualizar logs do sistema e consumo de memória")
++	diagGroup.SetTitle(T("Diagnóstico"))
++	diagGroup.SetDescription(T("Visualizar logs do sistema e consumo de memória"))
+ 
+ 	logsRow := adw.NewActionRow()
+-	logsRow.SetTitle("Logs do Sistema")
++	logsRow.SetTitle(T("Logs do Sistema"))
+ 	logsRow.SetSubtitle("Abrir visualizador de logs em tempo real (Ctrl+Shift+L ou F12)")
+ 
+ 	openLogsBtn := gtk.NewButtonWithLabel("Ver Logs")
+@@ -244,11 +244,11 @@
+ 
+ 	// 4. Account Group
+ 	accountGroup := adw.NewPreferencesGroup()
+-	accountGroup.SetTitle("Conta")
+-	accountGroup.SetDescription("Gerenciamento da sessão ativa do WhatsApp")
++	accountGroup.SetTitle(T("Conta"))
++	accountGroup.SetDescription(T("Gerenciamento da sessão ativa do WhatsApp"))
+ 
+ 	logoutRow := adw.NewActionRow()
+-	logoutRow.SetTitle("Desconectar da conta")
++	logoutRow.SetTitle(T("Desconectar da conta"))
+ 	logoutRow.SetSubtitle("Encerra a sessão deste computador e retorna à tela de pareamento QR code")
+ 
+ 	logoutBtn := gtk.NewButtonWithLabel("Desconectar")
+--- a/internal/ui/profiles.go
++++ b/internal/ui/profiles.go
+@@ -21,7 +21,7 @@
+ 
+ func ShowProfileManagerDialog(parent *gtk.Window, db *database.AppDB, onChanged func(), onSelectActive func(id int64)) {
+ 	win := adw.NewWindow()
+-	win.SetTitle("Manage Profiles")
++	win.SetTitle(T("Manage Profiles"))
+ 	win.SetTransientFor(parent)
+ 	win.SetModal(true)
+ 	win.SetDefaultSize(480, 560)
+@@ -30,7 +30,7 @@
+ 
+ 	headerBar := adw.NewHeaderBar()
+ 	addBtn := gtk.NewButtonFromIconName("list-add-symbolic")
+-	addBtn.SetTooltipText("Create New Profile")
++	addBtn.SetTooltipText(T("Create New Profile"))
+ 	headerBar.PackEnd(addBtn)
+ 
+ 	box.Append(headerBar)
+@@ -86,8 +86,8 @@
+ 
+ 	// 1. System default "All Chats"
+ 	defaultRow := adw.NewActionRow()
+-	defaultRow.SetTitle("All Chats")
+-	defaultRow.SetSubtitle("Default profile (shows all active conversations)")
++	defaultRow.SetTitle(T("All Chats"))
++	defaultRow.SetSubtitle(T("Default profile (shows all active conversations)"))
+ 
+ 	if activeID == database.ProfileAllChatsID {
+ 		activeBadge := gtk.NewLabel("Active")
+@@ -126,7 +126,7 @@
+ 		}
+ 
+ 		editBtn := gtk.NewButtonFromIconName("document-edit-symbolic")
+-		editBtn.SetTooltipText("Edit Profile Members")
++		editBtn.SetTooltipText(T("Edit Profile Members"))
+ 		editBtn.ConnectClicked(func() {
+ 			ShowEditProfileDialog(&d.Window.Window, d.db, prof, func() {
+ 				d.Refresh()
+@@ -138,7 +138,7 @@
+ 		row.AddSuffix(editBtn)
+ 
+ 		deleteBtn := gtk.NewButtonFromIconName("user-trash-symbolic")
+-		deleteBtn.SetTooltipText("Delete Profile")
++		deleteBtn.SetTooltipText(T("Delete Profile"))
+ 		deleteBtn.AddCSSClass("destructive-action")
+ 		deleteBtn.ConnectClicked(func() {
+ 			_ = d.db.DeleteProfile(prof.ID)
+@@ -154,7 +154,7 @@
+ 
+ 	// 3. System default "Archived" (always the last profile)
+ 	archivedRow := adw.NewActionRow()
+-	archivedRow.SetTitle("Archived")
++	archivedRow.SetTitle(T("Archived"))
+ 	archivedCount, _ := d.db.GetArchivedContactsCount()
+ 	archivedRow.SetSubtitle(fmt.Sprintf("%d archived conversations", archivedCount))
+ 
+@@ -176,7 +176,7 @@
+ 
+ func (d *ProfileManagerDialog) showCreateProfileDialog() {
+ 	win := adw.NewWindow()
+-	win.SetTitle("New Profile")
++	win.SetTitle(T("New Profile"))
+ 	win.SetTransientFor(&d.Window.Window)
+ 	win.SetModal(true)
+ 	win.SetResizable(false)
+@@ -299,7 +299,7 @@
+ 	topBox.Append(nameBox)
+ 
+ 	searchEntry := gtk.NewSearchEntry()
+-	searchEntry.SetPlaceholderText("Search contacts and groups...")
++	searchEntry.SetPlaceholderText(T("Search contacts and groups..."))
+ 	topBox.Append(searchEntry)
+ 
+ 	box.Append(topBox)
+--- a/internal/ui/search.go
++++ b/internal/ui/search.go
+@@ -15,7 +15,7 @@
+ 
+ func NewSearchDialog(parent *gtk.Window, onSearch func(string), onSelect func(database.Message)) *SearchDialog {
+ 	win := gtk.NewWindow()
+-	win.SetTitle("Search Messages")
++	win.SetTitle(T("Search Messages"))
+ 	win.SetTransientFor(parent)
+ 	win.SetModal(true)
+ 	win.SetDefaultSize(400, 500)
+@@ -31,7 +31,7 @@
+ 	input.SetMarginBottom(10)
+ 	input.SetMarginStart(10)
+ 	input.SetMarginEnd(10)
+-	input.SetPlaceholderText("Search...")
++	input.SetPlaceholderText(T("Search..."))
+ 	
+ 	box.Append(input)
+ 
+--- a/internal/ui/sidebar/sidebar.go
++++ b/internal/ui/sidebar/sidebar.go
+@@ -108,16 +108,16 @@
+ 
+ 	newChatBtn := gtk.NewMenuButton()
+ 	newChatBtn.SetIconName("chat-message-new-symbolic")
+-	newChatBtn.SetTooltipText("Nova Conversa (Ctrl+N)")
++	newChatBtn.SetTooltipText(T("Nova Conversa (Ctrl+N)"))
+ 	newChatBtn.SetAlwaysShowArrow(false)
+ 	profileBar.Append(newChatBtn)
+ 
+ 	manageBtn := gtk.NewButtonFromIconName("preferences-system-symbolic")
+-	manageBtn.SetTooltipText("Manage Profiles")
++	manageBtn.SetTooltipText(T("Manage Profiles"))
+ 	profileBar.Append(manageBtn)
+ 
+ 	prefBtn := gtk.NewButtonFromIconName("emblem-system-symbolic")
+-	prefBtn.SetTooltipText("Preferências (Ctrl+,)")
++	prefBtn.SetTooltipText(T("Preferências (Ctrl+,)"))
+ 	profileBar.Append(prefBtn)
+ 
+ 	box.Append(profileBar)
+@@ -133,7 +133,7 @@
+ 	progressBar := gtk.NewProgressBar()
+ 	progressBar.SetVisible(false)
+ 	progressBar.SetShowText(true)
+-	progressBar.SetText("Syncing messages...")
++	progressBar.SetText(T("Syncing messages..."))
+ 	box.Append(progressBar)
+ 
+ 	scrolled := gtk.NewScrolledWindow()
+@@ -379,7 +379,7 @@
+ 				return true
+ 			})
+ 		}
+-		s.ProgressBar.SetText("Syncing messages...")
++		s.ProgressBar.SetText(T("Syncing messages..."))
+ 	} else {
+ 		if s.syncPulseId != 0 {
+ 			glib.SourceRemove(s.syncPulseId)
+--- a/internal/ui/sidebar/zz_i18n.go
++++ b/internal/ui/sidebar/zz_i18n.go
+@@ -0,0 +1,5 @@
++package sidebar
++
++import "whats-gtk/internal/i18n"
++
++var T = i18n.T
+--- a/internal/ui/zz_i18n.go
++++ b/internal/ui/zz_i18n.go
+@@ -0,0 +1,5 @@
++package ui
++
++import "whats-gtk/internal/i18n"
++
++var T = i18n.T

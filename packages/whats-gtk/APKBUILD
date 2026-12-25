@@ -11,7 +11,8 @@ depends="gtk4.0 libadwaita alsa-lib sqlite-libs"
 makedepends="go gtk4.0-dev libadwaita-dev alsa-lib-dev sqlite-dev mold pkgconf"
 options="!check !strip"
 source="https://github.com/n-qber/whats-gtk/archive/$_commit/whats-gtk-$_commit.tar.gz
-	0001-musl-sin-malloc_trim.patch"
+	0001-musl-sin-malloc_trim.patch
+	0003-espanol-y-responsive.patch"
 builddir="$srcdir/whats-gtk-$_commit"
 
 prepare() {
@@ -34,4 +35,5 @@ package() {
 
 sha512sums="
 1c633ed6f0017a30cd189e8b6f0c9e2575e4a790e8bed9e45b2ccaf485f1389f06f552dad3f07fe9f80fdc6106cb7141aa7f967c0fb848985ef5b149310ebeb5  whats-gtk-main.tar.gz
-58cce565b447e1c6ab3ff4e77094ce31fd784bf2cc72d32a8c303d2ff0846b3ddf906d7813757ed9aff1f39c11680b9bf43955680bc9a4957c70973a43fc280c  0001-musl-sin-malloc_trim.patch"
+58cce565b447e1c6ab3ff4e77094ce31fd784bf2cc72d32a8c303d2ff0846b3ddf906d7813757ed9aff1f39c11680b9bf43955680bc9a4957c70973a43fc280c  0001-musl-sin-malloc_trim.patch
+03a1f4a1503f0fa00e999855c0f663d29b199b1fc1e8f38b3e25aed45aa0f70270933e04582fe367eeee790b56018e054d48cc006c25336d9797006c81ea36f4  0003-espanol-y-responsive.patch"
