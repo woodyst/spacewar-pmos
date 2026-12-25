@@ -432,7 +432,7 @@
  		filter.SetName("Sticker Images (*.webp, *.png, *.jpg, *.gif)")
 --- a/internal/ui/chat/topbar.go
 +++ b/internal/ui/chat/topbar.go
-@@ -27,24 +27,24 @@
+@@ -27,24 +27,30 @@
  
  	winTitle := adw.NewWindowTitle("Select a chat", "")
  	winTitle.AddCSSClass("chat-header-name")
@@ -440,6 +440,12 @@
 +	winTitle.SetTooltipText(T("Ver informações do chat"))
  	header.SetTitleWidget(winTitle)
  
++	// spacewar (2026-12-25): flecha para volver a desplegar la lista de chats.
++	backBtn := gtk.NewButtonFromIconName("go-previous-symbolic")
++	backBtn.AddCSSClass("flat")
++	backBtn.SetTooltipText(T("Ver chats"))
++	header.PackStart(backBtn)
++
  	headerAvatar := adw.NewAvatar(32, "", true)
 -	headerAvatar.SetTooltipText("Ver informações do chat")
 +	headerAvatar.SetTooltipText(T("Ver informações do chat"))
@@ -462,6 +468,20 @@
  	audioCallBtn.SetVisible(false)
  	header.PackEnd(audioCallBtn)
  
+@@ -57,6 +63,13 @@
+ 		VideoCallBtn: videoCallBtn,
+ 	}
+ 
++	// spacewar: la flecha recupera la lista de chats (misma acción que la cabecera).
++	backBtn.ConnectClicked(func() {
++		if tb.OnHeaderClick != nil {
++			tb.OnHeaderClick()
++		}
++	})
++
+ 	audioCallBtn.ConnectClicked(func() {
+ 		if tb.OnCall != nil {
+ 			tb.OnCall(false)
 --- a/internal/ui/chat/zz_i18n.go
 +++ b/internal/ui/chat/zz_i18n.go
 @@ -0,0 +1,5 @@
