@@ -2487,6 +2487,14 @@ encontró, parche a parche:
   `boot_a` → `boot_b` copiado y verificado (sha256 idéntico), más `scripts/47-entrada-kernel-anterior.sh`, que
   deja el kernel actual como entrada `pmos-anterior` en el gestor EFI.
 
+## ✅ WHATS-GTK: WhatsApp nativo en el móvil (2026-12-25)
+
+Cliente nativo (Go + GTK4/libadwaita + whatsmeow, sin Electron) con parches
+nuestros: compila con musl, responsive (barra lateral que se pliega), i18n al
+español, ficha al tocar la foto, nombres `@lid` resueltos y sigue recibiendo
+mensajes al cerrar. Documentado en **`docs/WHATS-GTK.md`**; receta en
+`packages/whats-gtk/`.
+
 ## ✅ AVISO DE GIRO FLOTANTE (implementado y probado) — 2026-12-10
 
 Con el giro automático parado, al girar el móvil sale un **botón flotante** (gtk4-layer-shell) que rota la
