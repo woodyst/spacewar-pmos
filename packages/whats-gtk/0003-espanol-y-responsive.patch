@@ -22,13 +22,164 @@
  	br.App.Sidebar.OnArchiveChat = br.Chat.HandleArchiveChat
 --- a/internal/i18n/i18n.go
 +++ b/internal/i18n/i18n.go
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,216 @@
 +// spacewar (2026-12-25): traducción al español sin tocar el upstream.
 +// El proyecto no trae i18n (cadenas en duro), así que se añade un diccionario
 +// y T() se usa en los puntos donde se crean los textos visibles.
 +package i18n
 +
 +var textos = map[string]string{
++	"1 caractere": "1 carácter",
++	"1 mensagem selecionada": "1 mensaje seleccionado",
++	"1 pessoa votou": "1 persona votó",
++	"Abrir grupo": "Abrir grupo",
++	"Abrir pasta no gerenciador de arquivos": "Abrir carpeta en el gestor de archivos",
++	"Abrir visualizador de logs em tempo real (Ctrl+Shift+L ou F12)": "Abrir el visor de registros en tiempo real (Ctrl+Shift+L o F12)",
++	"Adicionar": "Añadir",
++	"Adicionar opção": "Añadir opción",
++	"Adicionar participantes": "Añadir participantes",
++	"Adicionar uma descrição...": "Añadir una descripción...",
++	"Adicione uma legenda...": "Añade un pie de foto...",
++	"Apenas admins editam dados": "Solo los administradores editan los datos",
++	"Apenas admins enviam mensagens": "Solo los administradores envían mensajes",
++	"Armazenamento e Mídia": "Almacenamiento y multimedia",
++	"Arquivar conversa": "Archivar conversación",
++	"Atender Chamada": "Atender llamada",
++	"Buscar contatos...": "Buscar contactos...",
++	"Buscar seus grupos...": "Buscar tus grupos...",
++	"Cancelar seleção": "Cancelar selección",
++	"Chamada WhatsApp": "Llamada de WhatsApp",
++	"Chamando...": "Llamando...",
++	"Checking number on WhatsApp...": "Comprobando el número en WhatsApp...",
++	"Clique no ícone para copiar o link de convite": "Pulsa el icono para copiar el enlace de invitación",
++	"Compartilhando tela...": "Compartiendo pantalla...",
++	"Compartilhar Tela": "Compartir pantalla",
++	"Comunidade": "Comunidad",
++	"Conectando...": "Conectando...",
++	"Configurações de alertas na área de trabalho": "Configuración de alertas en el escritorio",
++	"Configurações de exibição de mensagens e identificadores na lista": "Configuración de visualización de mensajes e identificadores en la lista",
++	"Configurações do grupo": "Configuración del grupo",
++	"Conta": "Cuenta",
++	"Contador de não lidas em grupos": "Contador de no leídos en grupos",
++	"Conversa arquivada": "Conversación archivada",
++	"Conversar": "Chatear",
++	"Conversas e Barra Lateral": "Conversaciones y barra lateral",
++	"Convidar participantes através de um link": "Invitar participantes mediante un enlace",
++	"Copiado!": "¡Copiado!",
++	"Copiar link de convite": "Copiar enlace de invitación",
++	"Copiar logs para a área de transferência": "Copiar registros al portapapeles",
++	"Create New Profile": "Crear nuevo perfil",
++	"Criar enquete": "Crear encuesta",
++	"Crie uma comunidade para organizar grupos relacionados e enviar avisos.": "Crea una comunidad para organizar grupos relacionados y enviar avisos.",
++	"Dados do contato": "Datos del contacto",
++	"Dados do grupo": "Datos del grupo",
++	"Default profile (shows all active conversations)": "Perfil predeterminado (muestra todas las conversaciones activas)",
++	"Delete Profile": "Eliminar perfil",
++	"Desconectar da conta": "Desconectar la cuenta",
++	"Descrição": "Descripción",
++	"Descrição (opcional)": "Descripción (opcional)",
++	"Desligar": "Apagar",
++	"Desvincular da comunidade": "Desvincular de la comunidad",
++	"Detach chat into separate window": "Separar el chat en una ventana independiente",
++	"Diagnóstico": "Diagnóstico",
++	"Edit Profile Members": "Editar miembros del perfil",
++	"Editar descrição": "Editar descripción",
++	"Editar nome": "Editar nombre",
++	"Em chamada": "En llamada",
++	"Encaminhar": "Reenviar",
++	"Encaminhar mensagem": "Reenviar mensaje",
++	"Encerra a sessão deste computador e retorna à tela de pareamento QR code": "Cierra la sesión de este equipo y vuelve a la pantalla de emparejamiento QR",
++	"Enter the recipient's phone number with country code (e.g. +55 11 99999-9999).": "Introduce el número de teléfono del destinatario con prefijo de país (p. ej. +34 612 345 678).",
++	"Enviar Mídia": "Enviar multimedia",
++	"Exibir alertas na área de trabalho para mensagens recebidas em grupos": "Mostrar alertas en el escritorio para mensajes recibidos en grupos",
++	"Exibir balão flutuante de leitura silenciosa ao passar o mouse sobre a conversa": "Mostrar globo flotante de lectura silenciosa al pasar el ratón sobre la conversación",
++	"Exibir contador de mensagens não lidas nos títulos dos grupos": "Mostrar contador de mensajes no leídos en los títulos de los grupos",
++	"Exibir o prefixo [C] nos nomes de comunidades": "Mostrar el prefijo [C] en los nombres de comunidades",
++	"Exibir o prefixo [G] nos nomes de grupos": "Mostrar el prefijo [G] en los nombres de grupos",
++	"Exibir o texto ou mídia da última mensagem na lista de conversas": "Mostrar el texto o la multimedia del último mensaje en la lista de conversaciones",
++	"Faça uma pergunta": "Haz una pregunta",
++	"Ficar indisponível e não enviar confirmações de lectura após um período sem interação": "Ponerse no disponible y no enviar confirmaciones de lectura tras un periodo sin interacción",
++	"Filtrar logs por palavra-chave...": "Filtrar registros por palabra clave...",
++	"Geral": "General",
++	"Gerenciamento da sessão ativa do WhatsApp": "Gestión de la sesión activa de WhatsApp",
++	"Grupo de avisos da comunidade": "Grupo de avisos de la comunidad",
++	"Grupos desta comunidade": "Grupos de esta comunidad",
++	"Identificador [C] em comunidades": "Identificador [C] en comunidades",
++	"Identificador [G] em grupos": "Identificador [G] en grupos",
++	"Iniciar chamada de voz": "Iniciar llamada de voz",
++	"Iniciar chamada de vídeo": "Iniciar llamada de vídeo",
++	"Leitura rápida (Soft-read)": "Lectura rápida (soft-read)",
++	"Limpar histórico de logs": "Borrar el historial de registros",
++	"Link de convite do grupo": "Enlace de invitación del grupo",
++	"Localização de mídias e arquivos baixados": "Ubicación de multimedia y archivos descargados",
++	"Logs do Sistema": "Registros del sistema",
++	"Manage Profiles": "Gestionar perfiles",
++	"Message (optional)": "Mensaje (opcional)",
++	"Minutos sem eventos de interface antes de entrar em standby": "Minutos sin eventos de interfaz antes de entrar en espera",
++	"Modo Não Perturbe": "Modo No Molestar",
++	"Nenhum voto": "Ningún voto",
++	"New Conversation": "Nueva conversación",
++	"New Profile": "Nuevo perfil",
++	"No Conversation": "Sin conversación",
++	"Nome da comunidade": "Nombre de la comunidad",
++	"Nome do grupo": "Nombre del grupo",
++	"Notificações": "Notificaciones",
++	"Notificações de grupos": "Notificaciones de grupos",
++	"Notificações silenciadas": "Notificaciones silenciadas",
++	"Nova Comunidade": "Nueva comunidad",
++	"Nova Conversa (Ctrl+N)": "Nueva conversación (Ctrl+N)",
++	"Novo Grupo na Comunidade": "Nuevo grupo en la comunidad",
++	"Opções": "Opciones",
++	"Parar Compartilhamento de Tela": "Dejar de compartir pantalla",
++	"Participantes": "Participantes",
++	"Pasta de mídias": "Carpeta de multimedia",
++	"Pausar todas as notificações e sons": "Pausar todas las notificaciones y sonidos",
++	"Pesquisar contatos ou grupos...": "Buscar contactos o grupos...",
++	"Please enter a valid phone number with country code.": "Introduce un número de teléfono válido con prefijo de país.",
++	"Preferências": "Preferencias",
++	"Preferências (Ctrl+,)": "Preferencias (Ctrl+,)",
++	"Promover a admin": "Promover a administrador",
++	"Prévia da última mensagem": "Vista previa del último mensaje",
++	"Quantidade máxima de linhas renderizadas na tela": "Número máximo de líneas renderizadas en pantalla",
++	"Recebendo chamada...": "Llamada entrante...",
++	"Recusar Chamada": "Rechazar llamada",
++	"Remover como admin": "Quitar como administrador",
++	"Remover do grupo": "Eliminar del grupo",
++	"Restringe alteração de nome e descrição aos administradores": "Restringe el cambio de nombre y descripción a los administradores",
++	"Restringe mensagens no grupo aos administradores": "Restringe los mensajes del grupo a los administradores",
++	"Rolar automaticamente para novos logs": "Desplazar automáticamente a los nuevos registros",
++	"Sair da comunidade": "Salir de la comunidad",
++	"Sair do grupo": "Salir del grupo",
++	"Salvar": "Guardar",
++	"Scan QR Code": "Escanear código QR",
++	"Search Messages": "Buscar mensajes",
++	"Search contacts and groups...": "Buscar contactos y grupos...",
++	"Search...": "Buscar...",
++	"Select Sticker Image": "Seleccionar imagen de sticker",
++	"Select a chat": "Selecciona un chat",
++	"Select a chat from the sidebar to start messaging": "Selecciona un chat de la barra lateral para empezar a chatear",
++	"Send image or .webp file as sticker": "Enviar imagen o archivo .webp como sticker",
++	"Silenciar Microfone": "Silenciar micrófono",
++	"Silenciar notificações": "Silenciar notificaciones",
++	"Sons de notificação": "Sonidos de notificación",
++	"Standby por inatividade": "Espera por inactividad",
++	"Stickers": "Stickers",
++	"Sync favorites from WhatsApp": "Sincronizar favoritos desde WhatsApp",
++	"Syncing messages...": "Sincronizando mensajes...",
++	"Tempo até o standby": "Tiempo hasta la espera",
++	"Tocar um som ao receber novas mensagens": "Reproducir un sonido al recibir mensajes nuevos",
++	"Ver chats": "Ver chats",
++	"Ver comunidade vinculada": "Ver comunidad vinculada",
++	"Ver informações do chat": "Ver información del chat",
++	"Vincular grupo à comunidade": "Vincular grupo a la comunidad",
++	"Visualizar logs do sistema e consumo de memória": "Ver registros del sistema y consumo de memoria",
++	"Você está compartilhando tela": "Estás compartiendo pantalla",
++	"Voltar (Esc)": "Volver (Esc)",
++	"Votos da enquete": "Votos de la encuesta",
++	"Vídeo activo": "Vídeo activo",
++	"WhatsApp GTK": "WhatsApp GTK",
++	"WhatsApp VoIP": "WhatsApp VoIP",
++	"e.g. Bateria UFSCar": "p. ej. Pila UFSCar",
 +	"Scan this QR code with WhatsApp on your phone": "Escanea este código QR con WhatsApp en tu teléfono",
 +	"Phone number":                    "Número de teléfono",
 +	"Search chats":                    "Buscar chats",
@@ -153,6 +304,15 @@
  	win.SetDefaultSize(380, 500)
  	win.SetResizable(false)
  	if parent != nil {
+@@ -56,7 +56,7 @@
+ 	// Header Bar
+ 	headerBar := adw.NewHeaderBar()
+ 	headerBar.SetShowEndTitleButtons(true)
+-	titleWidget := adw.NewWindowTitle("WhatsApp VoIP", "")
++	titleWidget := adw.NewWindowTitle(T("WhatsApp VoIP"), "")
+ 	headerBar.SetTitleWidget(titleWidget)
+ 	mainBox.Append(headerBar)
+ 
 @@ -123,19 +123,19 @@
  	muteBtn.SetIconName("audio-input-microphone-symbolic")
  	muteBtn.AddCSSClass("circular")
@@ -248,6 +408,28 @@
 +++ b/internal/ui/call/zz_i18n.go
 @@ -0,0 +1,5 @@
 +package call
++
++import "whats-gtk/internal/i18n"
++
++var T = i18n.T
+--- a/internal/ui/chat/bubbles/poll.go
++++ b/internal/ui/chat/bubbles/poll.go
+@@ -175,9 +175,9 @@
+ 
+ 	switch total {
+ 	case 0:
+-		pb.totalLabel.SetText("Nenhum voto")
++		pb.totalLabel.SetText(T("Nenhum voto"))
+ 	case 1:
+-		pb.totalLabel.SetText("1 pessoa votou")
++		pb.totalLabel.SetText(T("1 pessoa votou"))
+ 	default:
+ 		pb.totalLabel.SetText(strconv.Itoa(total) + " pessoas votaram")
+ 	}
+--- a/internal/ui/chat/bubbles/zz_i18n.go
++++ b/internal/ui/chat/bubbles/zz_i18n.go
+@@ -0,0 +1,5 @@
++package bubbles
 +
 +import "whats-gtk/internal/i18n"
 +
@@ -363,6 +545,24 @@
  	cancelBtn.ConnectClicked(func() {
  		ml.ExitSelectionMode()
  	})
+@@ -687,7 +687,7 @@
+ 
+ 	count := len(ml.SelectedIDs)
+ 	if count == 1 {
+-		ml.SelectionCountLabel.SetText("1 mensagem selecionada")
++		ml.SelectionCountLabel.SetText(T("1 mensagem selecionada"))
+ 	} else {
+ 		ml.SelectionCountLabel.SetText(fmt.Sprintf("%d mensagens selecionadas", count))
+ 	}
+@@ -717,7 +717,7 @@
+ 	}
+ 
+ 	if count == 1 {
+-		ml.SelectionCountLabel.SetText("1 mensagem selecionada")
++		ml.SelectionCountLabel.SetText(T("1 mensagem selecionada"))
+ 	} else {
+ 		ml.SelectionCountLabel.SetText(fmt.Sprintf("%d mensagens selecionadas", count))
+ 	}
 --- a/internal/ui/chat/poll_dialog.go
 +++ b/internal/ui/chat/poll_dialog.go
 @@ -45,7 +45,7 @@
@@ -434,9 +634,12 @@
  		filter.SetName("Sticker Images (*.webp, *.png, *.jpg, *.gif)")
 --- a/internal/ui/chat/topbar.go
 +++ b/internal/ui/chat/topbar.go
-@@ -27,24 +27,30 @@
+@@ -25,26 +25,32 @@
+ 	header.SetDecorationLayout(WindowDecorationLayout())
+ 	header.SetShowEndTitleButtons(true)
  
- 	winTitle := adw.NewWindowTitle("Select a chat", "")
+-	winTitle := adw.NewWindowTitle("Select a chat", "")
++	winTitle := adw.NewWindowTitle(T("Select a chat"), "")
  	winTitle.AddCSSClass("chat-header-name")
 -	winTitle.SetTooltipText("Ver informações do chat")
 +	winTitle.SetTooltipText(T("Ver informações do chat"))
@@ -530,8 +733,12 @@
  	if parent != nil {
  		win.SetTransientFor(parent)
  	}
-@@ -184,11 +184,11 @@
- 	prefGroup.SetDescription("Crie uma comunidade para organizar grupos relacionados e enviar avisos.")
+@@ -181,14 +181,14 @@
+ 	contentBox.SetMarginBottom(16)
+ 
+ 	prefGroup := adw.NewPreferencesGroup()
+-	prefGroup.SetDescription("Crie uma comunidade para organizar grupos relacionados e enviar avisos.")
++	prefGroup.SetDescription(T("Crie uma comunidade para organizar grupos relacionados e enviar avisos."))
  
  	nameRow := adw.NewEntryRow()
 -	nameRow.SetTitle("Nome da comunidade")
@@ -580,9 +787,18 @@
  	mainBox.Append(searchEntry)
  
  	listBox := gtk.NewListBox()
+@@ -520,7 +520,7 @@
+ 	updateCount := func() {
+ 		cnt := buffer.CharCount()
+ 		if cnt == 1 {
+-			charCountLabel.SetLabel("1 caractere")
++			charCountLabel.SetLabel(T("1 caractere"))
+ 		} else {
+ 			charCountLabel.SetLabel(fmt.Sprintf("%d caracteres", cnt))
+ 		}
 --- a/internal/ui/info/infoview.go
 +++ b/internal/ui/info/infoview.go
-@@ -126,7 +126,7 @@
+@@ -126,10 +126,10 @@
  	headerBar.SetDecorationLayout(chat.WindowDecorationLayout())
  
  	backBtn := gtk.NewButtonFromIconName("go-previous-symbolic")
@@ -590,7 +806,11 @@
 +	backBtn.SetTooltipText(T("Voltar (Esc)"))
  	headerBar.PackStart(backBtn)
  
- 	titleWidget := adw.NewWindowTitle("Dados do contato", "")
+-	titleWidget := adw.NewWindowTitle("Dados do contato", "")
++	titleWidget := adw.NewWindowTitle(T("Dados do contato"), "")
+ 	headerBar.SetTitleWidget(titleWidget)
+ 
+ 	iv.HeaderBar = headerBar
 @@ -164,7 +164,7 @@
  
  	iv.EditNameBtn = gtk.NewButtonFromIconName("document-edit-symbolic")
@@ -886,7 +1106,13 @@
  	win.SetDefaultSize(820, 520)
  	if parent != nil {
  		win.SetTransientFor(parent)
-@@ -59,25 +59,25 @@
+@@ -54,30 +54,30 @@
+ 	headerBar := adw.NewHeaderBar()
+ 
+ 	// Title Widget
+-	titleWidget := adw.NewWindowTitle("Logs do Sistema", "Diagnóstico e eventos em tempo real")
++	titleWidget := adw.NewWindowTitle(T("Logs do Sistema"), "Diagnóstico e eventos em tempo real")
+ 	headerBar.SetTitleWidget(titleWidget)
  
  	// Copy Button
  	copyBtn := gtk.NewButtonFromIconName("edit-copy-symbolic")
@@ -956,8 +1182,12 @@
  	if parent != nil {
  		win.SetTransientFor(parent)
  	}
-@@ -74,11 +74,11 @@
- 	prefGroup.SetDescription("Enter the recipient's phone number with country code (e.g. +55 11 99999-9999).")
+@@ -71,14 +71,14 @@
+ 	contentBox.SetMarginBottom(16)
+ 
+ 	prefGroup := adw.NewPreferencesGroup()
+-	prefGroup.SetDescription("Enter the recipient's phone number with country code (e.g. +55 11 99999-9999).")
++	prefGroup.SetDescription(T("Enter the recipient's phone number with country code (e.g. +55 11 99999-9999)."))
  
  	phoneRow := adw.NewEntryRow()
 -	phoneRow.SetTitle("Phone number")
@@ -990,7 +1220,7 @@
  
 --- a/internal/ui/preferences.go
 +++ b/internal/ui/preferences.go
-@@ -29,7 +29,7 @@
+@@ -29,26 +29,28 @@
  // ShowPreferencesDialog presents the native GNOME Adwaita preferences window.
  func ShowPreferencesDialog(parent *gtk.Window, notifier *notifications.Notifier, settings PreferencesSettings, onLogout func()) *adw.PreferencesWindow {
  	win := adw.NewPreferencesWindow()
@@ -999,7 +1229,10 @@
  	if parent != nil {
  		win.SetTransientFor(parent)
  	}
-@@ -38,17 +38,17 @@
+ 	win.SetModal(true)
+ 	win.SetDefaultSize(560, 520)
++	// spacewar (2026-12-25): a ventana completa en pantallas grandes
++	win.Maximize()
  
  	// General Page
  	page := adw.NewPreferencesPage()
@@ -1022,7 +1255,7 @@
  	if notifier != nil {
  		dndRow.SetActive(notifier.IsDNDEnabled())
  	}
-@@ -60,8 +60,8 @@
+@@ -60,8 +62,8 @@
  	notifGroup.Add(dndRow)
  
  	soundRow := adw.NewSwitchRow()
@@ -1033,30 +1266,35 @@
  	if notifier != nil {
  		soundRow.SetActive(notifier.IsSoundEnabled())
  	}
-@@ -73,7 +73,7 @@
+@@ -73,8 +75,8 @@
  	notifGroup.Add(soundRow)
  
  	grpNotifRow := adw.NewSwitchRow()
 -	grpNotifRow.SetTitle("Notificações de grupos")
+-	grpNotifRow.SetSubtitle("Exibir alertas na área de trabalho para mensagens recebidas em grupos")
 +	grpNotifRow.SetTitle(T("Notificações de grupos"))
- 	grpNotifRow.SetSubtitle("Exibir alertas na área de trabalho para mensagens recebidas em grupos")
++	grpNotifRow.SetSubtitle(T("Exibir alertas na área de trabalho para mensagens recebidas em grupos"))
  	grpNotifRow.SetActive(settings.GroupNotificationsEnabled)
  	grpNotifRow.Connect("notify::active", func() {
-@@ -119,11 +119,11 @@
+ 		active := grpNotifRow.Active()
+@@ -119,12 +121,12 @@
  
  	// 2. Chat & Sidebar Group
  	chatGroup := adw.NewPreferencesGroup()
 -	chatGroup.SetTitle("Conversas e Barra Lateral")
+-	chatGroup.SetDescription("Configurações de exibição de mensagens e identificadores na lista")
 +	chatGroup.SetTitle(T("Conversas e Barra Lateral"))
- 	chatGroup.SetDescription("Configurações de exibição de mensagens e identificadores na lista")
++	chatGroup.SetDescription(T("Configurações de exibição de mensagens e identificadores na lista"))
  
  	previewRow := adw.NewSwitchRow()
 -	previewRow.SetTitle("Prévia da última mensagem")
+-	previewRow.SetSubtitle("Exibir o texto ou mídia da última mensagem na lista de conversas")
 +	previewRow.SetTitle(T("Prévia da última mensagem"))
- 	previewRow.SetSubtitle("Exibir o texto ou mídia da última mensagem na lista de conversas")
++	previewRow.SetSubtitle(T("Exibir o texto ou mídia da última mensagem na lista de conversas"))
  	previewRow.SetActive(settings.ShowLastMessagePreview)
  	previewRow.Connect("notify::active", func() {
-@@ -134,8 +134,8 @@
+ 		if settings.OnSettingChanged != nil {
+@@ -134,8 +136,8 @@
  	chatGroup.Add(previewRow)
  
  	unreadRow := adw.NewSwitchRow()
@@ -1067,7 +1305,7 @@
  	unreadRow.SetActive(settings.GroupUnreadEnabled)
  	unreadRow.Connect("notify::active", func() {
  		if settings.OnSettingChanged != nil {
-@@ -145,8 +145,8 @@
+@@ -145,8 +147,8 @@
  	chatGroup.Add(unreadRow)
  
  	groupTagRow := adw.NewSwitchRow()
@@ -1078,7 +1316,7 @@
  	groupTagRow.SetActive(settings.ShowGroupTag)
  	groupTagRow.Connect("notify::active", func() {
  		if settings.OnSettingChanged != nil {
-@@ -156,8 +156,8 @@
+@@ -156,8 +158,8 @@
  	chatGroup.Add(groupTagRow)
  
  	commTagRow := adw.NewSwitchRow()
@@ -1089,22 +1327,25 @@
  	commTagRow.SetActive(settings.ShowCommunityTag)
  	commTagRow.Connect("notify::active", func() {
  		if settings.OnSettingChanged != nil {
-@@ -167,7 +167,7 @@
+@@ -167,8 +169,8 @@
  	chatGroup.Add(commTagRow)
  
  	softReadRow := adw.NewSwitchRow()
 -	softReadRow.SetTitle("Leitura rápida (Soft-read)")
+-	softReadRow.SetSubtitle("Exibir balão flutuante de leitura silenciosa ao passar o mouse sobre a conversa")
 +	softReadRow.SetTitle(T("Leitura rápida (Soft-read)"))
- 	softReadRow.SetSubtitle("Exibir balão flutuante de leitura silenciosa ao passar o mouse sobre a conversa")
++	softReadRow.SetSubtitle(T("Exibir balão flutuante de leitura silenciosa ao passar o mouse sobre a conversa"))
  	softReadRow.SetActive(settings.SoftReadEnabled)
  	softReadRow.Connect("notify::active", func() {
-@@ -178,13 +178,13 @@
+ 		if settings.OnSettingChanged != nil {
+@@ -178,13 +180,13 @@
  	chatGroup.Add(softReadRow)
  
  	standbyRow := adw.NewSwitchRow()
 -	standbyRow.SetTitle("Standby por inatividade")
+-	standbyRow.SetSubtitle("Ficar indisponível e não enviar confirmações de leitura após um período sem interação")
 +	standbyRow.SetTitle(T("Standby por inatividade"))
- 	standbyRow.SetSubtitle("Ficar indisponível e não enviar confirmações de leitura após um período sem interação")
++	standbyRow.SetSubtitle(T("Ficar indisponível e não enviar confirmações de leitura após um período sem interação"))
  	standbyRow.SetActive(settings.StandbyEnabled)
  
  	standbyTimeoutRow := adw.NewSpinRowWithRange(1, 60, 1)
@@ -1115,7 +1356,7 @@
  	standbyTimeoutRow.SetValue(float64(settings.StandbyTimeoutMinutes))
  	standbyTimeoutRow.SetSensitive(settings.StandbyEnabled)
  
-@@ -205,15 +205,15 @@
+@@ -205,15 +207,15 @@
  
  	// 3. Storage & Media Group
  	storageGroup := adw.NewPreferencesGroup()
@@ -1135,7 +1376,7 @@
  	openFolderBtn.SetVAlign(gtk.AlignCenter)
  	openFolderBtn.ConnectClicked(func() {
  		_ = exec.Command("xdg-open", paths.MediaDir()).Start()
-@@ -224,11 +224,11 @@
+@@ -224,12 +226,12 @@
  
  	// 4. Diagnostics & Logs Group
  	diagGroup := adw.NewPreferencesGroup()
@@ -1146,11 +1387,13 @@
  
  	logsRow := adw.NewActionRow()
 -	logsRow.SetTitle("Logs do Sistema")
+-	logsRow.SetSubtitle("Abrir visualizador de logs em tempo real (Ctrl+Shift+L ou F12)")
 +	logsRow.SetTitle(T("Logs do Sistema"))
- 	logsRow.SetSubtitle("Abrir visualizador de logs em tempo real (Ctrl+Shift+L ou F12)")
++	logsRow.SetSubtitle(T("Abrir visualizador de logs em tempo real (Ctrl+Shift+L ou F12)"))
  
  	openLogsBtn := gtk.NewButtonWithLabel("Ver Logs")
-@@ -244,11 +244,11 @@
+ 	openLogsBtn.SetVAlign(gtk.AlignCenter)
+@@ -244,12 +246,12 @@
  
  	// 4. Account Group
  	accountGroup := adw.NewPreferencesGroup()
@@ -1161,10 +1404,12 @@
  
  	logoutRow := adw.NewActionRow()
 -	logoutRow.SetTitle("Desconectar da conta")
+-	logoutRow.SetSubtitle("Encerra a sessão deste computador e retorna à tela de pareamento QR code")
 +	logoutRow.SetTitle(T("Desconectar da conta"))
- 	logoutRow.SetSubtitle("Encerra a sessão deste computador e retorna à tela de pareamento QR code")
++	logoutRow.SetSubtitle(T("Encerra a sessão deste computador e retorna à tela de pareamento QR code"))
  
  	logoutBtn := gtk.NewButtonWithLabel("Desconectar")
+ 	logoutBtn.AddCSSClass("destructive-action")
 --- a/internal/ui/profiles.go
 +++ b/internal/ui/profiles.go
 @@ -21,7 +21,7 @@
@@ -1232,6 +1477,15 @@
  	win.SetTransientFor(&d.Window.Window)
  	win.SetModal(true)
  	win.SetResizable(false)
+@@ -196,7 +196,7 @@
+ 	box.Append(label)
+ 
+ 	entry := gtk.NewEntry()
+-	entry.SetPlaceholderText("e.g. Bateria UFSCar")
++	entry.SetPlaceholderText(T("e.g. Bateria UFSCar"))
+ 	box.Append(entry)
+ 
+ 	btnBox := gtk.NewBox(gtk.OrientationHorizontal, 8)
 @@ -299,7 +299,7 @@
  	topBox.Append(nameBox)
  
