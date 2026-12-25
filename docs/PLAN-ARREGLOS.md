@@ -18,3 +18,15 @@ Notas:
 - El punto 3 es el único con historia previa ("ya pasó antes") — mirar registros.
 - El punto 4 es verificación de los parches nuestros de calls, no un arreglo nuevo.
 - El punto 6 requiere investigar qué soporta Waydroid con cámaras/mic/ubicación en phoc.
+
+## ARREGLADO 2026-12-25 (incidente)
+- Una sesión de gentle-shell hizo `apk add go gtk+3.0-dev g++ libcanberra-dev` y la
+  actualización quedó interrumpida en el paquete 6/147: **libxml2.so.2 borrado de disco**
+  → `libLLVM.so.23.1` no localizaba sus símbolos → phrog/greetd fallaba → sin sesión gráfica.
+- Remedio: enlazar `/usr/lib/libxml2.so.2` → `libxml2.so.16.1.4` (los símbolos están ahí);
+  greetd arranca. Pendiente de limpieza: la DB dice 2.13.9 pero el .so real es 2.15.4
+  (se pondrá coherente en la próxima actualización real); gvfs-dav quedó purgado.
+- `apk fix` NO restaura ficheros borrados si la DB cree que los paquetes están bien:
+  hay que reinstalar o, como aquí, enlazar. Y ojo: `apk-inhibit`/`apk-polkit` retienen el
+  lock y hace `apk` muere con «Resource temporarily unavailable» → matarlos antes.
+- Nuestras piezas intactas (phosh r100, libcamera r100, kernel r145, etc., todas pinneadas).
