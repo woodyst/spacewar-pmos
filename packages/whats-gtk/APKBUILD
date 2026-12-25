@@ -29,6 +29,11 @@ package() {
 	install -Dm755 "$builddir/whats-gtk" "$pkgdir/usr/bin/whats-gtk"
 	install -Dm644 "$builddir/data/com.github.user.whats-gtk.desktop" \
 		"$pkgdir/usr/share/applications/com.github.user.whats-gtk.desktop"
+	# spacewar (2026-12-25): que phosh lo muestre como aplicación móvil
+	sed -i "s|^Categories=.*|Categories=Network;InstantMessaging;Chat;GTK;GNOME;Phone;PersonalManagement;|" \
+		"$pkgdir/usr/share/applications/com.github.user.whats-gtk.desktop"
+	grep -q X-Purism-FormFactor "$pkgdir/usr/share/applications/com.github.user.whats-gtk.desktop" \
+		|| echo "X-Purism-FormFactor=Workstation;Mobile;" >> "$pkgdir/usr/share/applications/com.github.user.whats-gtk.desktop"
 	install -Dm644 "$builddir/cmd/whats-gtk/assets/icon.png" \
 		"$pkgdir/usr/share/icons/hicolor/512x512/apps/com.github.user.whats-gtk.png"
 }
