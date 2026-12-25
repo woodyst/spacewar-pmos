@@ -20,6 +20,43 @@
  	br.App.Sidebar.OnSearch = br.Chat.HandleSearch
  	br.App.Sidebar.OnPinChat = br.Chat.HandlePinChat
  	br.App.Sidebar.OnArchiveChat = br.Chat.HandleArchiveChat
+--- a/internal/bridge/chat_sync.go
++++ b/internal/bridge/chat_sync.go
+@@ -220,7 +220,7 @@
+ 			parentJID := cc.DB.GetParentCommunity(contact.JID)
+ 			items = append(items, events.SidebarItem{
+ 				JID:                contact.JID,
+-				Name:               contact.DisplayName(),
++				Name:               cc.DB.DisplayNameFor(contact.JID),
+ 				IsGroup:            contact.IsGroup.Valid && contact.IsGroup.Bool,
+ 				IsCommunity:        isComm,
+ 				ParentCommunityJID: parentJID,
+--- a/internal/database/contacts.go
++++ b/internal/database/contacts.go
+@@ -501,3 +501,23 @@
+ 	}
+ 	return c.JID
+ }
++
++// spacewar (2026-12-25): nombre visible aunque la fila sea un @lid sin nombre:
++// el nombre suele estar en la fila del teléfono vinculada por la misma lid.
++func (a *AppDB) DisplayNameFor(jid string) string {
++	c, err := a.GetContact(jid)
++	if err == nil && c != nil {
++		if n := c.DisplayName(); n != c.JID && n != "" {
++			return n
++		}
++	}
++	var name string
++	err = a.db.QueryRow(`SELECT COALESCE(NULLIF(saved_name, \x27\x27), push_name) FROM contacts
++		WHERE lid = (SELECT lid FROM contacts WHERE jid = ?)
++		  AND COALESCE(saved_name, \x27\x27) != \x27\x27 OR COALESCE(push_name, \x27\x27) != \x27\x27
++		LIMIT 1`, jid).Scan(&name)
++	if err == nil && name != "" {
++		return name
++	}
++	return jid
++}
 --- a/internal/i18n/i18n.go
 +++ b/internal/i18n/i18n.go
 @@ -0,0 +1,216 @@
@@ -249,18 +286,30 @@
  	QRDialog                *gtk.Window
  	QRImage                 *gtk.Image
  	ZoomLevel               float64
-@@ -53,7 +54,7 @@
+@@ -53,9 +54,11 @@
  
  func NewApp(app *adw.Application, bus *events.EventBus) (*App, error) {
  	window := adw.NewApplicationWindow(&app.Application)
 -	window.SetTitle("WhatsApp GTK")
 +	window.SetTitle(T("WhatsApp GTK"))
  	window.SetDefaultSize(1000, 700)
- 	window.SetHideOnClose(false)
+-	window.SetHideOnClose(false)
++	// spacewar (2026-12-25): al cerrar, esconder la ventana en vez de salir —
++	// así el proceso (y la sesión de WhatsApp) sigue vivo para recibir mensajes.
++	window.SetHideOnClose(true)
  
-@@ -87,7 +88,16 @@
+ 	loadCSS()
+ 
+@@ -86,8 +89,23 @@
+ 
  	var a *App
  
++	cv.OnAvatarClick = func() {
++		if a != nil {
++			infoFlap.SetRevealFlap(true)
++		}
++	}
++
  	cv.OnHeaderClick = func() {
 -		if a != nil && a.ActiveMainJID == "" {
 +		if a == nil {
@@ -276,7 +325,7 @@
  			return
  		}
  		infoFlap.SetRevealFlap(!infoFlap.RevealFlap())
-@@ -107,6 +117,7 @@
+@@ -107,6 +125,7 @@
  		ChatView:        cv,
  		InfoView:        iv,
  		InfoFlap:        infoFlap,
@@ -284,7 +333,7 @@
  		ZoomLevel:       1.0,
  		ZoomCSSProvider: gtk.NewCSSProvider(),
  		DetachedChats:   make(map[string]*chat.ChatView),
-@@ -613,6 +624,14 @@
+@@ -613,6 +632,14 @@
  	cssProvider := gtk.NewCSSProvider()
  	cssProvider.LoadFromData(`
  		#chat-view-box { background-color: #efe7de; }
@@ -299,7 +348,7 @@
  		#message-list { background-color: #efe7de; }
  		.message-row { background-color: transparent; padding: 8px 12px; }
  		.message-row-connected { padding-top: 1px; padding-bottom: 1px; }
-@@ -989,7 +1008,7 @@
+@@ -989,7 +1016,7 @@
  func (a *App) ShowQRCode(tex *gdk.Texture) {
  	if a.QRDialog == nil {
  		a.QRDialog = gtk.NewWindow()
@@ -471,7 +520,27 @@
  	dialog.Entry = entry
 --- a/internal/ui/chat/chatview.go
 +++ b/internal/ui/chat/chatview.go
-@@ -476,8 +476,8 @@
+@@ -62,6 +62,7 @@
+ 	OnSendPollVote          func(msgID string, selected []string)
+ 	OnShowPollVotes         func(msgID string)
+ 	OnHeaderClick           func()
++	OnAvatarClick           func()
+ 	OnForwardMessages       func(ids []string)
+ 	OnTyping                func()
+ 	OnStopTyping            func()
+@@ -106,6 +107,11 @@
+ 			cv.OnHeaderClick()
+ 		}
+ 	}
++	cv.TopBar.OnAvatarClick = func() {
++		if cv.OnAvatarClick != nil {
++			cv.OnAvatarClick()
++		}
++	}
+ 	cv.TopBar.OnDetach = func() {
+ 		if cv.OnDetach != nil {
+ 			cv.OnDetach()
+@@ -476,8 +482,8 @@
  	emptyHeaderBar.SetShowEndTitleButtons(true)
  
  	statusPage := adw.NewStatusPage()
@@ -641,8 +710,21 @@
  		filter.SetName("Sticker Images (*.webp, *.png, *.jpg, *.gif)")
 --- a/internal/ui/chat/topbar.go
 +++ b/internal/ui/chat/topbar.go
-@@ -25,26 +25,32 @@
- 	header.SetDecorationLayout(WindowDecorationLayout())
+@@ -16,35 +16,44 @@
+ 	VideoCallBtn *gtk.Button
+ 
+ 	OnHeaderClick func()
++	OnAvatarClick func()
+ 	OnDetach      func()
+ 	OnCall        func(isVideo bool)
+ }
+ 
+ func NewTopBar() *TopBar {
+ 	header := adw.NewHeaderBar()
+-	header.SetDecorationLayout(WindowDecorationLayout())
++	// spacewar (2026-12-25): sin minimizar/maximizar en modo móvil (no tienen sentido);
++	// solo cerrar. La flecha de vuelta y el despegar van por nuestra cuenta.
++	header.SetDecorationLayout(":close")
  	header.SetShowEndTitleButtons(true)
  
 -	winTitle := adw.NewWindowTitle("Select a chat", "")
@@ -680,7 +762,7 @@
  	audioCallBtn.SetVisible(false)
  	header.PackEnd(audioCallBtn)
  
-@@ -57,6 +63,13 @@
+@@ -57,6 +66,13 @@
  		VideoCallBtn: videoCallBtn,
  	}
  
@@ -694,6 +776,18 @@
  	audioCallBtn.ConnectClicked(func() {
  		if tb.OnCall != nil {
  			tb.OnCall(false)
+@@ -85,6 +101,11 @@
+ 
+ 	headerAvatarGesture := gtk.NewGestureClick()
+ 	headerAvatarGesture.ConnectReleased(func(nPress int, x, y float64) {
++		// spacewar (2026-12-25): el avatar abre la ficha grande, no repliega.
++		if tb.OnAvatarClick != nil {
++			tb.OnAvatarClick()
++			return
++		}
+ 		if tb.OnHeaderClick != nil {
+ 			tb.OnHeaderClick()
+ 		}
 --- a/internal/ui/chat/zz_i18n.go
 +++ b/internal/ui/chat/zz_i18n.go
 @@ -0,0 +1,5 @@
