@@ -144,7 +144,11 @@ ia (`packages/…`) y lo instalan; **simulan antes** y se paran si `apk` fuera a
     Hace falta **cerrar sesión** para que phosh cargue el complemento. Ver `docs/BOTONES-AJUSTES-RAPIDOS.md`.
 17. **Signal (flare)**: `INSTALAR=si 48-flare.sh` (el flare de la tienda, 0.20.4-r0, **no conecta**: Signal cambió la
     API; se compila la 0.22.2 del git). Necesita el servicio de secretos (libsecret/gnome-keyring) para las credenciales.
-18. **Comprobar**: reiniciar y `sh scripts/verificar-instalado.sh` — todo lo de `device/MANIFIESTO.tsv` con su md5 y los
+18. **Botón flotante para rotar la pantalla**: `INSTALAR=si 99-giro-flotante.sh` (proceso propio + servicio de usuario,
+    `packages/rotar-flotante`: con el giro automático bloqueado, al girar el móvil sale un botón flotante que rota la
+    pantalla; el bloqueo sigue puesto. Se SAFÓ de ser complemento de phosh porque phosh/phrog crasheaban en bucle con
+    complementos que tocan sensores). Ver `docs/GIRO-FLOTANTE.md`.
+19. **Comprobar**: reiniciar y `sh scripts/verificar-instalado.sh` — todo lo de `device/MANIFIESTO.tsv` con su md5 y los
     paquetes propios con nuestro `-rN`. Repetirlo **después de cada `apk upgrade`**.
 
 **Pasos que siguen siendo manuales, a propósito**:
@@ -2483,14 +2487,16 @@ encontró, parche a parche:
   `boot_a` → `boot_b` copiado y verificado (sha256 idéntico), más `scripts/47-entrada-kernel-anterior.sh`, que
   deja el kernel actual como entrada `pmos-anterior` en el gestor EFI.
 
-## ⏳ AVISO DE GIRO FLOTANTE (diseñado, sin implementar) — 2026-11-22
+## ✅ AVISO DE GIRO FLOTANTE (implementado y probado) — 2026-12-10
 
-Petición: con el giro automático parado, al girar el móvil que salga un **botón flotante** como en Android
-para poner la pantalla en horizontal o vertical. Diseño cerrado y **verificado** (el acelerómetro funciona:
-`AccelerometerOrientation` por el bus **del sistema**); queda implementarlo.
+Con el giro automático parado, al girar el móvil sale un **botón flotante** (gtk4-layer-shell) que rota la
+pantalla; el bloqueo sigue puesto. En epo2lan: `packages/rotar-flotante` (proceso propio + servicio de usuario,
+trazas en `/tmp/rotar-flotante.log`), `INSTALAR=si sh scripts/99-giro-flotante.sh`.
 
-Será un **complemento aparte** (`phosh-plugin-rotar` + `gtk4-layer-shell`), sin parchear phosh. Plan completo,
-APIs comprobadas, decisiones y riesgos: **`docs/GIRO-FLOTANTE.md`**.
+Era un complemento de phosh (`phosh-plugin-rotar`), pero phosh/phrog crasheaban en bucle con cualquier
+complemento que reclamara el acelerómetro (cores con y sin nuestro .so) → se sacó a proceso propio. Todas las
+lecciones (ClaimAccelerometer, dos buses, orden de signal_subscribe, método PERSISTENT de ApplyMonitorsConfig,
+GVariant sin cadenas de formato, phosh no refleja el transform que acaba de aplicar): **`docs/GIRO-FLOTANTE.md`**.
 
 ## ★★★ AUTOENFOQUE EN LIBRACAMERA 0.8 (2026-11-22)
 
